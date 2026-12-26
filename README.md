@@ -76,6 +76,8 @@ To limit joints, set a bend direction, or choose another solver, read [Getting s
 To set up a character, follow the [Humanoid guide](Documentation~/humanoid-guide.md).
 The Humanoid Walker sample shows Leg Grounder, Aim IK, and Two Bone solvers working together.
 
+https://github.com/user-attachments/assets/8f4f9130-7a52-4ef1-ae89-c072dc2a26ea
+
 [Download the OpenIK 1.0 demo (1080p, 60 fps, 359 MiB)](https://github.com/WouterApts/openik-unity/releases/download/v1.0.0/OpenIK-v1.0-1080p.mp4)
 
 <sub>Music by Scott Buckley, ["Neon"](https://www.scottbuckley.com.au/library/neon/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))</sub>
