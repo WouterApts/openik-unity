@@ -77,15 +77,10 @@ To set up a character, follow the [Humanoid guide](Documentation~/humanoid-guide
 The Humanoid Walker sample shows Leg Grounder, Aim IK, and Two Bone solvers working together.
 
 https://github.com/user-attachments/assets/8f4f9130-7a52-4ef1-ae89-c072dc2a26ea
-
-[Download the OpenIK 1.0 demo (1080p, 60 fps, 359 MiB)](https://github.com/WouterApts/openik-unity/releases/download/v1.0.0/OpenIK-v1.0-1080p.mp4)
-
 <sub>Music by Scott Buckley, ["Neon"](https://www.scottbuckley.com.au/library/neon/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))</sub>
 
 Leg Grounder fits the feet of a walking or running character to slopes, stairs, and rough ground.
 It tilts the feet, lifts the heels and toes, and raises or lowers the hips so the legs can reach.
-Use **Create Contact Curves** to detect when each foot is planted in your animation clips.
-The Pose Tool lets you save grip and aim poses as animation clips.
 
 ## Samples
 
