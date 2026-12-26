@@ -3,6 +3,19 @@ using UnityEngine;
 
 namespace OpenIK
 {
+    /// <summary>Selects how the JacobianIKSolver matches the target's rotation.</summary>
+    public enum JacobianOrientationMode
+    {
+        /// <summary>Ignore the target's rotation and solve only for position.</summary>
+        None,
+
+        /// <summary>Match the second-to-last joint, which turns the last segment, to the target's full rotation.</summary>
+        FullRotation,
+
+        /// <summary>Point the last segment along the target's forward axis (+Z). Twist stays free.</summary>
+        LastSegmentDirection
+    }
+
     /// <summary>
     /// Jacobian Damped Least Squares (DLS) solver. Moves the end effector to the target position,
     /// optionally matching the target's orientation as well.
@@ -25,24 +38,12 @@ namespace OpenIK
         [SerializeField] private float stepSize = 1f;
 
         [Header("Orientation")]
-        [SerializeField] private OrientationMode orientationMode = OrientationMode.FullRotation;
+        [SerializeField] private JacobianOrientationMode orientationMode = JacobianOrientationMode.FullRotation;
 
         [Tooltip("Controls the importance of matching orientation relative to position. Higher values favour orientation and also affect the tolerance check. " +
-                 "Zero removes the orientation objective; unused when Orientation Mode is None.")]
+                 "Zero removes the orientation objective. Unused when Orientation Mode is None.")]
         [Range(0f, 3f)]
         [SerializeField] private float orientationWeight = 1f;
-
-        private enum OrientationMode
-        {
-            // Ignore the target's rotation. The Jacobian carries only position error.
-            None,
-
-            // Match the final bone's rotation to the full target rotation.
-            FullRotation,
-
-            // Aim the final bone along the target's forward axis (+Z) without constraining twist.
-            BoneDirection,
-        }
 
         private struct DOF
         {
@@ -59,6 +60,35 @@ namespace OpenIK
         private int _dofCount;
         private Matrix6xN _jacobian;
         private float[] _deltaTheta;
+
+        /// <summary>Keeps the solver stable near singularities, such as a straight chain. Higher values can need more iterations.</summary>
+        public float Damping
+        {
+            get => damping;
+            set => damping = Mathf.Max(0f, value);
+        }
+
+        /// <summary>Scales each iteration's joint rotation and slider movement, from 0.01 to 1.</summary>
+        public float StepSize
+        {
+            get => stepSize;
+            set => stepSize = Mathf.Clamp(value, 0.01f, 1f);
+        }
+
+        /// <summary>How the solver matches the target's rotation.</summary>
+        public JacobianOrientationMode OrientationMode
+        {
+            get => orientationMode;
+            set => orientationMode = value;
+        }
+
+        /// <summary>The importance of orientation relative to position, from 0 to 3. At 0, orientation has no effect.</summary>
+        /// <remarks>Tolerance checks the distance error plus this weight times the orientation error in radians.</remarks>
+        public float OrientationWeight
+        {
+            get => orientationWeight;
+            set => orientationWeight = Mathf.Clamp(value, 0f, 3f);
+        }
 
         protected override string SolverName => "Jacobian Solver";
 
@@ -114,11 +144,11 @@ namespace OpenIK
         protected override SolveResult SolveChain(in IKGoal goal)
         {
             int endIdx = _jointCount - 1;
-            int boneIdx = endIdx - 1; // last visible bone (the one we orient)
-            bool useOri = orientationMode != OrientationMode.None;
+            int orientedIdx = endIdx - 1; // the second-to-last joint, whose rotation turns the last segment
+            bool useOri = orientationMode != JacobianOrientationMode.None;
 
             int iter = 0;
-            float totalError = ComputeError(goal, endIdx, boneIdx, out Vector3 posError, out Vector3 oriError);
+            float totalError = ComputeError(goal, endIdx, orientedIdx, out Vector3 posError, out Vector3 oriError);
             for (; iter < MaxIterations; iter++)
             {
                 if (totalError < Tolerance)
@@ -146,9 +176,9 @@ namespace OpenIK
                         Vector3 posCol = Vector3.Cross(dofAxis, jointToEnd);
                         _jacobian[d] = new float6(
                             posCol.x, posCol.y, posCol.z,
-                            useOri && ji <= boneIdx ? dofAxis.x * orientationWeight : 0f,
-                            useOri && ji <= boneIdx ? dofAxis.y * orientationWeight : 0f,
-                            useOri && ji <= boneIdx ? dofAxis.z * orientationWeight : 0f
+                            useOri && ji <= orientedIdx ? dofAxis.x * orientationWeight : 0f,
+                            useOri && ji <= orientedIdx ? dofAxis.y * orientationWeight : 0f,
+                            useOri && ji <= orientedIdx ? dofAxis.z * orientationWeight : 0f
                         );
                     }
                 }
@@ -194,26 +224,26 @@ namespace OpenIK
                 RebuildDownstreamPositions();
 
                 // Refresh the error so a final non-converged iteration reports its post-step error.
-                totalError = ComputeError(goal, endIdx, boneIdx, out posError, out oriError);
+                totalError = ComputeError(goal, endIdx, orientedIdx, out posError, out oriError);
             }
 
             return new SolveResult(iter, totalError);
         }
 
         // Position and orientation error of the solver state against the goal, summed into one
-        // scalar. Position error is in metres; orientation error is in radians, scaled by
+        // scalar. Position error is in meters; orientation error is in radians, scaled by
         // orientationWeight. The sum is what the solver compares against Tolerance, so a higher
-        // orientation weight biases convergence toward orientation. With OrientationMode.None the
+        // orientation weight biases convergence toward orientation. With Orientation Mode None, the
         // orientation error is zero and the scalar is a plain distance.
-        private float ComputeError(in IKGoal goal, int endIdx, int boneIdx, out Vector3 posError, out Vector3 oriError)
+        private float ComputeError(in IKGoal goal, int endIdx, int orientedIdx, out Vector3 posError, out Vector3 oriError)
         {
             Vector3 endEffectorPos = _joints[endIdx].SolverPosition;
             posError = goal.Position - endEffectorPos;
             oriError = Vector3.zero;
 
-            if (orientationMode == OrientationMode.FullRotation)
+            if (orientationMode == JacobianOrientationMode.FullRotation)
             {
-                Quaternion oriDelta = goal.Rotation * Quaternion.Inverse(_joints[boneIdx].SolverRotation);
+                Quaternion oriDelta = goal.Rotation * Quaternion.Inverse(_joints[orientedIdx].SolverRotation);
                 if (oriDelta.w < 0f)
                 {
                     oriDelta.x = -oriDelta.x;
@@ -225,19 +255,19 @@ namespace OpenIK
                 if (angle > 180f) angle -= 360f;
                 oriError = axis.normalized * (angle * Mathf.Deg2Rad) * orientationWeight;
             }
-            else if (orientationMode == OrientationMode.BoneDirection)
+            else if (orientationMode == JacobianOrientationMode.LastSegmentDirection)
             {
-                Vector3 boneDir = (endEffectorPos - _joints[boneIdx].SolverPosition).normalized;
+                Vector3 segmentDir = (endEffectorPos - _joints[orientedIdx].SolverPosition).normalized;
                 Vector3 desiredDir = goal.Forward;
                 // Cross product gives axis and sin(angle), and a smooth error signal for the Jacobian to drive.
-                oriError = Vector3.Cross(boneDir, desiredDir) * orientationWeight;
+                oriError = Vector3.Cross(segmentDir, desiredDir) * orientationWeight;
             }
 
             return posError.magnitude + oriError.magnitude;
         }
 
         // Reads the actual orientation error from the transforms, matching ComputeError's objective:
-        // the last bone's rotation for FullRotation, its direction for BoneDirection.
+        // the second-to-last joint's rotation for FullRotation, the last segment's direction for LastSegmentDirection.
         protected override float ComputeActualOrientationError()
         {
             Transform target = Target;
@@ -245,13 +275,13 @@ namespace OpenIK
                 return float.NaN;
 
             Transform end = _joints[_jointCount - 1].Transform;
-            Transform bone = _joints[_jointCount - 2].Transform;
+            Transform oriented = _joints[_jointCount - 2].Transform;
             switch (orientationMode)
             {
-                case OrientationMode.FullRotation:
-                    return Quaternion.Angle(target.rotation, bone.rotation);
-                case OrientationMode.BoneDirection:
-                    return Vector3.Angle(end.position - bone.position, target.forward);
+                case JacobianOrientationMode.FullRotation:
+                    return Quaternion.Angle(target.rotation, oriented.rotation);
+                case JacobianOrientationMode.LastSegmentDirection:
+                    return Vector3.Angle(end.position - oriented.position, target.forward);
                 default:
                     return float.NaN;
             }

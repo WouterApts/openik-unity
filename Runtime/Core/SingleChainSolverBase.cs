@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -8,6 +9,8 @@ namespace OpenIK
     /// Jacobian, and Two Bone solvers. It holds the Target, the Joints, and the Poles.
     /// </summary>
     /// <remarks>
+    /// To set up a solver from a script, call SetChain and assign Target before its next update.
+    ///
     /// A solver derived from this class only implements <see cref="SolveChain(in IKGoal)"/>. This class
     /// checks and builds the chain, turns it toward its poles, and passes the target's pose to
     /// SolveChain. <see cref="OpenIKSolverBase"/> handles the update, the output, and the application.
@@ -18,28 +21,49 @@ namespace OpenIK
         [Tooltip("Transform the end effector moves toward.")]
         [SerializeField] private Transform target;
 
-        [Tooltip("Joint transforms ordered from the root to the end effector.")]
+        [Tooltip("Joint transforms ordered from the root to the end effector. The last joint reaches the target.")]
         [SerializeField] private List<Transform> chainJoints = new();
 
-        [Tooltip("Joints that bend toward a pole target, such as an elbow or knee.")]
+        [Tooltip("Transforms used as pole targets. Joints such as elbows and knees bend toward them.")]
         [SerializeField] private List<IKPole> poles = new();
 
         [Header("Solving")]
-        [Tooltip("Stop iterating when the end effector is this close to the target, in world units.")]
+        [Tooltip("How close the end effector must be to the target to count as reached, in world units.")]
         [Min(0f)]
         [SerializeField] private float tolerance = 0.001f;
 
         private readonly ChainPoles _poles = new();
 
-        /// <summary>Transform the end effector moves toward. The solver skips solving while it is null.</summary>
+        /// <summary>
+        /// Transform the end effector moves toward. The solver needs one for its first solve. After that, it
+        /// skips solving while Target is null.
+        /// </summary>
         public Transform Target
         {
             get => target;
             set => target = value;
         }
 
-        /// <summary>The authored joint transforms, in root-to-end order.</summary>
+        /// <summary>The joint transforms, in root-to-end order. To change them, call SetChain.</summary>
         public IReadOnlyList<Transform> ChainJoints => chainJoints;
+
+        /// <summary>Replaces the joints. The next solve checks and measures the new chain.</summary>
+        /// <param name="joints">The joint transforms, from the root to the end effector.</param>
+        /// <remarks>
+        /// Joints that were already in the chain keep their joint limits. New joints are measured in their
+        /// current pose, unless ReferencePose is assigned.
+        /// </remarks>
+        /// <exception cref="ArgumentNullException">Thrown when joints is null.</exception>
+        public void SetChain(IReadOnlyList<Transform> joints)
+        {
+            if (joints == null)
+            {
+                throw new ArgumentNullException(nameof(joints));
+            }
+            // A new list, because a script can pass ChainJoints itself.
+            chainJoints = new List<Transform>(joints);
+            MeasureAgain();
+        }
 
         /// <summary>
         /// The pole entries, each making one middle joint bend toward a pole target. Pole targets and
@@ -129,8 +153,16 @@ namespace OpenIK
             return Vector3.Distance(end.position, target.position);
         }
 
+        private protected sealed override bool IsConfigured => target != null && chainJoints.Count > 0;
+
         protected sealed override bool ValidateSetup()
         {
+            // A solver that already ran waits for a new Target, also when its joints change in the meantime.
+            bool hasRun = Chain.Count > 0;
+            if (hasRun && target == null)
+            {
+                return false;
+            }
             return SolverSetupValidation.Validate(this, SolverName, target, chainJoints, RequiredJointCount);
         }
 

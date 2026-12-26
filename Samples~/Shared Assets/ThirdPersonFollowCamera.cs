@@ -10,6 +10,9 @@ namespace OpenIK.Showcase
         [SerializeField] private Transform target;
         [SerializeField] private Vector3 pivotOffset = new Vector3(0f, 1.5f, 0f);
         [SerializeField] private float distance = 6f;
+        [Tooltip("Offset from the follow pivot in camera orbit space, for an over-the-shoulder view.")]
+        [SerializeField] private Vector3 shoulderOffset;
+        [Min(0.01f)] [SerializeField] private float shoulderTransitionTime = 0.35f;
         [SerializeField] private float positionSmooth = 10f;
         [SerializeField] private float rotationSmooth = 12f;
         [SerializeField] private bool useTargetUp;
@@ -23,13 +26,23 @@ namespace OpenIK.Showcase
         [Space]
         [SerializeField] private bool requireRightMouseToLook;
 
+        /// <summary>Whether to use the configured shoulder offset instead of a centered view.</summary>
+        public bool UseShoulderOffset { get; set; } = true;
+
         private float yaw;
         private float pitch;
+        private float shoulderBlend;
+        private float shoulderBlendVelocity;
 
         private void Awake()
         {
             yaw = initialYaw;
             pitch = initialPitch;
+        }
+
+        private void Start()
+        {
+            shoulderBlend = UseShoulderOffset ? 1f : 0f;
         }
 
         private void Update()
@@ -66,6 +79,9 @@ namespace OpenIK.Showcase
                 orbitRot = targetYaw * Quaternion.AngleAxis(yaw, Vector3.up) * Quaternion.AngleAxis(pitch, Vector3.right);
             }
 
+            shoulderBlend = Mathf.SmoothDamp(shoulderBlend, UseShoulderOffset ? 1f : 0f,
+                ref shoulderBlendVelocity, shoulderTransitionTime);
+            pivot += orbitRot * (shoulderOffset * shoulderBlend);
             Vector3 desiredPos = pivot + orbitRot * (Vector3.back * distance);
             transform.position = Vector3.Lerp(transform.position, desiredPos, posT);
 

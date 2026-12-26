@@ -36,8 +36,8 @@ namespace OpenIK
             public bool CheckStart;
             public bool CheckEnd;
 
-            // True when every joint between start and end is free, so the turn re-aims bones with the
-            // smallest rotation instead of turning them rigidly, and adds no spin around the bones.
+            // True when every joint between start and end is free, so the turn re-aims segments with the
+            // smallest rotation instead of turning them rigidly, and adds no spin around the segments.
             public bool SmallestTurn;
 
             // Captured at the start of each solve.

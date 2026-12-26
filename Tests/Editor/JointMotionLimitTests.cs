@@ -34,7 +34,7 @@ namespace OpenIK.Editor.Tests
                 hinge.UpdateConstraints();
                 var joint = new SolverJoint
                 {
-                    RestLocalRotation = Quaternion.identity,
+                    ReferenceLocalRotation = Quaternion.identity,
                     Angular = hinge.CreateAngularConstraint(new IAngularConstraint.SetupData(Quaternion.identity))
                 };
 
@@ -59,7 +59,7 @@ namespace OpenIK.Editor.Tests
         {
             var joint = new SolverJoint
             {
-                RestLocalRotation = Quaternion.Euler(10f, 20f, 30f),
+                ReferenceLocalRotation = Quaternion.Euler(10f, 20f, 30f),
                 Angular = new HingeAngularConstraint(new HingeAngularConstraint.Config(
                     Vector3.forward, Quaternion.FromToRotation(Vector3.forward, Vector3.right), -90f, 90f))
             };
@@ -124,7 +124,7 @@ namespace OpenIK.Editor.Tests
         [Test]
         public void SliderStep_CapsTravelAndPreservesLateralOffset()
         {
-            // Rest offset (0.5, 1, 0) from the parent; slide axis is parent-local up.
+            // The reference offset from the parent is (0.5, 1, 0), and the slide axis is the parent's local up.
             var slider = new SliderSegmentConstraint(
                 new ISegmentConstraint.SetupData(new Vector3(0.5f, 1f, 0f), 1.118f, Quaternion.identity, Quaternion.identity, true),
                 new SliderSegmentConstraint.Config(Vector3.up, 0f, 2f));
@@ -569,15 +569,15 @@ namespace OpenIK.Editor.Tests
         }
 
         [Test]
-        public void RestPoseSolving_StillLimitsFromActualPose()
+        public void ReferencePoseSolving_StillLimitsFromActualPose()
         {
             using var arm = PlanarArm.Create(SolverKind.CCD);
-            arm.Solver.SolveFromRestPose = true;
+            arm.Solver.SolveFromReferencePose = true;
             arm.LimitAll(90f);
             arm.Initialize();
             arm.Solver.ApplyMode = ApplyMode.Manual;
 
-            // Move the actual arm away from its rest pose before solving.
+            // Move the actual arm away from its reference pose before solving.
             arm.Joints[0].rotation = Quaternion.AngleAxis(-70f, Vector3.up);
             Quaternion[] before = arm.LocalRotations();
             arm.Solve();
@@ -698,19 +698,21 @@ namespace OpenIK.Editor.Tests
             Assert.That(arm.Solver.ApplicationStatus.AnyJointLimited, Is.True, "The speed limit should keep the arm moving.");
         }
 
-        [Test]
-        public void FixedUpdateInterpolation_BlendsBetweenFixedSteps()
+        [TestCase(1f)]
+        [TestCase(0.4f)]
+        public void FixedUpdateInterpolation_BlendsBetweenFixedSteps(float weight)
         {
             using var arm = PlanarArm.Create(SolverKind.CCD);
             arm.LimitAll(90f);
             arm.Initialize();
+            arm.Solver.Weight = weight;
             arm.Solver.UpdateMode = UpdateMode.FixedUpdate;
 
             arm.FixedUpdate();
             Quaternion[] previous = arm.LocalRotations();
             arm.FixedUpdate();
             Quaternion[] solved = arm.LocalRotations();
-            Assert.That(Quaternion.Angle(previous[0], solved[0]), Is.GreaterThan(1f), "The root should move during the second step.");
+            Assert.That(Quaternion.Angle(previous[0], solved[0]), Is.GreaterThan(weight), "The root should move during the second step.");
 
             arm.ShowInterpolatedPose(0.25f);
 

@@ -1,58 +1,73 @@
 # Samples
 
-Use a Unity 6 URP project. The sample materials need URP. (OpenIK itself does not.)
-Set Color Space to Linear in Project Settings > Player > Other Settings to match
-the sample colors and lighting.
+The samples need a Unity 6 project with URP. OpenIK itself does not need URP.
 
 ## Import
 
-1. Select OpenIK in Package Manager and open Samples.
-2. Import Shared Assets first, then the scene samples you want.
-3. Open a scene under `Assets/Samples/OpenIK/0.9.2/` and press Play.
-4. Select Display 1 and click the Game view to give keyboard/mouse controls focus.
+1. In the Package Manager, select **OpenIK** and open **Samples**.
+2. Import **Shared Assets**. The other samples do not work without it.
+3. Import the samples that you want to try.
+4. Open a scene in `Assets/Samples/OpenIK/<version>/` and press Play.
+5. If the scene has keyboard controls, click the Game view to focus it.
 
-The samples work with any Active Input Handling setting (**Input Manager (Old)**,
-**Input System Package (New)**, or **Both**), so keep your project's setting. They use
-keyboard and mouse and need no input actions or Input Manager axes.
-
-Robotic Painter and Spider Walker show their controls in the Game
-view. Display 2 is reserved for recording cameras.
-
-## Shared Assets
-
-Shared Assets contains models, materials, textures, terrain, a volume profile, and
-the shared camera and input scripts. The FBX models do not require Blender.
-
-The scene samples refer to these assets, so import Shared Assets from the same OpenIK
-version and keep the `.meta` files. Without them, the scenes lose their references.
+If you update OpenIK, import **Shared Assets** again before the other samples.
+The samples work with the Input Manager and the Input System package.
+If the colors look wrong, set **Color Space** to **Linear** in **Project Settings > Player > Other Settings**.
 
 ## Sample Chains
 
-`Basic Chains.unity` has eight labeled chains: Slider joints, Hinges + ball sockets (FABRIK and
-CCD), Position + Direction (Jacobian), Speed limits, Shoulder + elbow, Two-bone leg, and Two poles.
+`Basic Chains.unity` has eight labeled chains.
+They show hinges, ball sockets, sliders, speed limits, and poles with the FABRIK, CCD, Jacobian, and Two Bone solvers.
 
-`Multi FABRIK Chains.unity` has two branching rigs. The left rig uses **Rigid** junctions: the
-branches share one hub and turn together. The right rig uses **Point** junctions: each branch has
-its own pivot at the shared position and turns independently.
+`Multi FABRIK Chains.unity` has two rigs with branches.
+The left rig uses **Rigid** junctions, so its branches turn together.
+The right rig uses **Point** junctions, so each branch turns independently.
 
-In Play mode, move the white targets in the Scene view. Every chain draws its gizmos even when
-not selected, so turn off Gizmos in the Scene view while playing for much better performance.
+In Play mode, move the white targets in the Scene view.
+These chains always draw their gizmos. If the Scene view is slow, turn off **Gizmos**.
+
+## Humanoid Walker
+
+`Humanoid Walker.unity` has a robot that walks and runs over stairs, slopes, and uneven ground.
+Leg Grounder places its feet, Aim IK points its weapon and head, and Two Bone solvers keep its hands on the weapon.
+
+| Control | Action |
+| --- | --- |
+| `WASD` or arrow keys | Move |
+| `Shift` | Run (not while you aim) |
+| Right mouse button (hold) | Look around, and aim if the weapon is equipped |
+| Left mouse button | Fire the equipped weapon |
+| `E` or mouse wheel | Equip or stow the weapon |
+| `R` | Return to the start |
+
+To see the original animation, turn off **Leg Grounder** in the Game view panel.
+The panel also has slow motion and a wireframe of the animated feet.
+To build a similar character, read the [Humanoid guide](humanoid-guide.md).
 
 ## Robotic Painter
 
-`Robotic Painter.unity` has a Jacobian painting arm and a CCD arm.
+`Robotic Painter.unity` has a robot arm that paints on a canvas with the Jacobian solver.
 
-- Hold the left mouse button over the canvas to paint. Click a bucket to pick up paint.
-- Hold the right mouse button to orbit; use the wheel to zoom.
-- Press R to clear the canvas during free painting.
-- Press P to run the portrait demo, or Escape to stop it.
+| Control | Action |
+| --- | --- |
+| Left mouse button (hold) | Paint on the canvas |
+| Left mouse button on a bucket | Pick up that color |
+| Right mouse button (hold) | Orbit the camera |
+| Mouse wheel | Zoom |
+| `R` | Clear the canvas |
+| `P` | Draw the portrait |
+| `Esc` | Stop the portrait and return to free painting |
 
-Picking up paint from the buckets shows off the **synchronized speed limits** feature: slower base and shoulder, faster wrist.
+When the arm picks up paint, its joints obey [speed limits](core-reference.md#joint-speed-limits) and arrive together. This makes the motion look more natural.
 
 ## Spider Walker
 
-`IK Spider.unity` uses four FABRIK chains for procedural leg stepping. Press W/S or
-the Up/Down arrows to move, and A/D or the Left/Right arrows to turn. Hold the right
-mouse button to look around.
+`IK Spider.unity` has a spider that walks over hills on four FABRIK legs.
 
-Try changing the leg joints and the spider's step, gait, and movement settings in the Inspector.
+| Control | Action |
+| --- | --- |
+| `W` / `S` or Up / Down | Move forward or backward |
+| `A` / `D` or Left / Right | Turn |
+| Right mouse button (hold) | Look around |
+
+To change the walk, edit **Step Threshold**, **Step Height**, and **Step Duration** on the `Leg Stepper` objects.

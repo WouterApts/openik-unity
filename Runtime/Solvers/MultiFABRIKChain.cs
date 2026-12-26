@@ -27,7 +27,7 @@ namespace OpenIK
 
         [Tooltip("How the chains on this joint connect to it.\n" +
                  "• Rigid: the joint turns as one piece and its chains move with it.\n" +
-                 "• Point: the joint does not turn for its branches; each chain turns on its own pivot, a direct child at a shared position.")]
+                 "• Point: the joint does not turn for its branches. Each chain turns on its own pivot, a direct child at a shared position.")]
         [SerializeField] private MultiFABRIKJunctionMode junction;
 
         [Tooltip("The joints after this one, down to the tip. Only this joint may belong to another chain.")]
@@ -36,7 +36,7 @@ namespace OpenIK
         [Tooltip("Optional position target for the tip. An untargeted chain can still move through its targeted branches.")]
         [SerializeField] private Transform target;
 
-        [Tooltip("Maximum tip distance to the real target for this chain to report convergence.")]
+        [Tooltip("How close the tip must be to the target to count as reached, in world units.")]
         [SerializeField, Min(0f)] private float tolerance = 0.001f;
 
         [Tooltip("Help a nearly straight chain bend toward a target aligned with it.")]

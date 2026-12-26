@@ -175,7 +175,7 @@ namespace OpenIK.Editor.Tests
         }
 
         [Test]
-        public void FreeJoints_DoNotSpinAroundTheirBonesWhileTheTargetMoves()
+        public void FreeJoints_DoNotSpinAroundTheirSegmentsWhileTheTargetMoves()
         {
             Vector3[] offsets = { Vector3.zero, new(0.2f, 1f, 0f), new(-0.2f, 1f, 0f), new(0.2f, 1f, 0f), new(-0.2f, 1f, 0f), new(0f, 1f, 0f) };
             using var rig = new Rig(offsets, SolverKind.FABRIK);
@@ -187,8 +187,8 @@ namespace OpenIK.Editor.Tests
             rig.Solver.Step(1f / 60f);
 
             Transform bend = rig.Joints[2], child = rig.Joints[3];
-            Vector3 bone = (child.position - bend.position).normalized;
-            Vector3 reference = Vector3.ProjectOnPlane(bend.rotation * Vector3.right, bone).normalized;
+            Vector3 segment = (child.position - bend.position).normalized;
+            Vector3 reference = Vector3.ProjectOnPlane(bend.rotation * Vector3.right, segment).normalized;
             float largestSpin = 0f, totalSpin = 0f;
             for (int frame = 0; frame < 240; frame++)
             {
@@ -196,20 +196,20 @@ namespace OpenIK.Editor.Tests
                 rig.Target.position = center + new Vector3(Mathf.Cos(t * Mathf.PI), Mathf.Sin(t * Mathf.PI), 0f) * 1.2f;
                 rig.Solver.Step(1f / 60f);
 
-                // Carry the reference with the bone's smallest rotation; any remaining angle is spin.
-                Vector3 newBone = (child.position - bend.position).normalized;
-                reference = Vector3.ProjectOnPlane(Quaternion.FromToRotation(bone, newBone) * reference, newBone).normalized;
-                Vector3 actual = Vector3.ProjectOnPlane(bend.rotation * Vector3.right, newBone).normalized;
-                float spin = Vector3.SignedAngle(reference, actual, newBone);
+                // Carry the reference with the segment's smallest rotation. Any angle that remains is spin.
+                Vector3 newSegment = (child.position - bend.position).normalized;
+                reference = Vector3.ProjectOnPlane(Quaternion.FromToRotation(segment, newSegment) * reference, newSegment).normalized;
+                Vector3 actual = Vector3.ProjectOnPlane(bend.rotation * Vector3.right, newSegment).normalized;
+                float spin = Vector3.SignedAngle(reference, actual, newSegment);
                 largestSpin = Mathf.Max(largestSpin, Mathf.Abs(spin));
                 totalSpin += spin;
                 reference = actual;
-                bone = newBone;
+                segment = newSegment;
             }
 
             // A rigid turn spun this joint by up to 165 degrees in one frame. FABRIK's own updates leave a
             // few degrees, because child joints inherit their parent's rotation.
-            Assert.That(largestSpin, Is.LessThan(3f), "The pole turn spun the bend joint around its bone.");
+            Assert.That(largestSpin, Is.LessThan(3f), "The pole turn spun the bend joint around its segment.");
             Assert.That(Mathf.Abs(totalSpin), Is.LessThan(10f), "Spin built up while the target moved.");
             Assert.That(BendAngleToPole(rig.SolvedPoses(), 1, 2, 3, rig.PoleTargets[0].position), Is.LessThan(AngleEpsilon));
         }

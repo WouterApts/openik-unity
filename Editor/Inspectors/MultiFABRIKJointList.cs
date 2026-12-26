@@ -1,76 +1,162 @@
 using UnityEditor;
-using UnityEditorInternal;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace OpenIK.Editor
 {
-    // Joint 0 is fixed in the list header. Only the stored joints after it can be edited or reordered.
-    internal sealed class MultiFABRIKJointList
+    // The Joints foldout of a FABRIK Chain. Joint 0 is the component's own transform and stays fixed above
+    // the list. Only the stored joints after it can be edited or reordered.
+    internal sealed class MultiFABRIKJointList : VisualElement
     {
+        private const string ItemClass = "openik-joint-item";
+
+        private readonly SerializedObject _serializedObject;
         private readonly MultiFABRIKChain _chain;
         private readonly SerializedProperty _joints;
-        private bool _expanded = true;
-        internal ReorderableList List { get; }
+        private readonly Foldout _foldout;
+        private readonly ListView _list;
+        private MultiFABRIKJunctionMode _labeledMode;
+        private bool _playing;
 
-        internal MultiFABRIKJointList(SerializedObject serialized)
+        internal MultiFABRIKJointList(SerializedObject serializedObject)
         {
-            _chain = (MultiFABRIKChain)serialized.targetObject;
-            _joints = serialized.FindProperty("joints");
-            List = new ReorderableList(serialized, _joints, true, true, true, true)
-            {
-                headerHeight = EditorGUIUtility.singleLineHeight + 6f,
-                elementHeight = EditorGUIUtility.singleLineHeight + 4f,
-                drawHeaderCallback = rect =>
-                {
-                    rect.xMin += 14f; // Align the fixed row with the draggable rows.
-                    rect.y += 2f;
-                    rect.height = EditorGUIUtility.singleLineHeight;
-                    using (new EditorGUI.DisabledScope(true))
-                        EditorGUI.ObjectField(rect, new GUIContent("0 (Junction)", MultiFABRIKEditorUtility.JunctionJointTooltip),
-                            _chain.transform, typeof(Transform), true);
-                },
-                drawElementCallback = (rect, index, active, focused) =>
-                {
-                    rect.y += 2f;
-                    rect.height = EditorGUIUtility.singleLineHeight;
-                    bool pivot = index == 0 && _chain.Junction == MultiFABRIKJunctionMode.Point;
-                    var label = new GUIContent(pivot ? "1 (Pivot)" : (index + 1).ToString(),
-                        pivot ? MultiFABRIKEditorUtility.PivotTooltip : "Next joint in root-to-tip order.");
-                    EditorGUI.PropertyField(rect, _joints.GetArrayElementAtIndex(index), label);
-                },
-                drawNoneElementCallback = rect => EditorGUI.LabelField(rect, "Add the next joint with +.", EditorStyles.miniLabel),
-                onAddCallback = list =>
-                {
-                    int index = _joints.arraySize++;
-                    _joints.GetArrayElementAtIndex(index).objectReferenceValue = null;
-                    list.index = index;
-                },
-                onRemoveCallback = list =>
-                {
-                    if (list.index < 0 || list.index >= _joints.arraySize) return;
-                    // Deleting a populated object reference otherwise just clears it.
-                    _joints.GetArrayElementAtIndex(list.index).objectReferenceValue = null;
-                    _joints.DeleteArrayElementAtIndex(list.index);
-                    list.index = Mathf.Min(list.index, _joints.arraySize - 1);
-                }
-            };
+            _serializedObject = serializedObject;
+            _chain = (MultiFABRIKChain)serializedObject.targetObject;
+            _joints = serializedObject.FindProperty("joints");
+            _labeledMode = _chain.Junction;
+
+            _foldout = new Foldout();
+            _foldout.value = true;
+            _foldout.AddToClassList(OpenIKEditorUI.BoldFoldoutClass);
+            Toggle header = _foldout.Q<Toggle>(className: Foldout.toggleUssClassName);
+            header.tooltip = "The complete chain used by Multi FABRIK, in root-to-tip order. "
+                + "Joint 0 is supplied by this component and stays in place.";
+            Add(_foldout);
+
+            var junction = new ObjectField("0 (Junction)");
+            junction.objectType = typeof(Transform);
+            junction.allowSceneObjects = true;
+            junction.value = _chain.transform;
+            junction.tooltip = MultiFABRIKEditorUtility.JunctionJointTooltip;
+            junction.AddToClassList(ItemClass);
+            junction.SetEnabled(false);
+            _foldout.Add(junction);
+
+            _list = new ListView();
+            _list.reorderable = true;
+            _list.reorderMode = ListViewReorderMode.Animated;
+            _list.showAddRemoveFooter = true;
+            _list.showBorder = true;
+            _list.showBoundCollectionSize = false;
+            _list.makeItem = MakeItem;
+            _list.bindItem = BindItem;
+            _list.unbindItem = UnbindItem;
+            _list.makeNoneElement = MakeNoneElement;
+            _list.onAdd = _ => AddJoint();
+            _list.onRemove = _ => RemoveSelectedJoint();
+            _foldout.Add(_list);
+            _list.BindProperty(_joints);
+
+            OpenIKEditorUI.Track(this, serializedObject, Refresh);
+            OpenIKEditorUI.RefreshEvery(this, Refresh);
+            Refresh();
         }
 
-        internal void Draw()
+        // Adds an empty slot at the end. Extending the array would otherwise copy the last joint.
+        internal void AddJoint()
         {
-            _expanded = EditorGUILayout.Foldout(_expanded,
-                new GUIContent($"Joints ({_joints.arraySize + 1})", "The complete chain used by Multi FABRIK, in root-to-tip order. "
-                    + "Joint 0 is supplied by this component and stays in place."), true, EditorStyles.foldoutHeader);
-            if (!_expanded) return;
-            float labelWidth = EditorGUIUtility.labelWidth;
-            EditorGUIUtility.labelWidth = 95f;
-            try
+            int index = _joints.arraySize;
+            _joints.arraySize++;
+            _joints.GetArrayElementAtIndex(index).objectReferenceValue = null;
+            _serializedObject.ApplyModifiedProperties();
+            _list.schedule.Execute(() => _list.SetSelection(index));
+        }
+
+        // Removes a stored joint. Index 0 is runtime joint 1, the first one after the junction.
+        internal void RemoveJoint(int index)
+        {
+            if (index < 0 || index >= _joints.arraySize)
             {
-                List.draggable = List.displayAdd = List.displayRemove = !Application.isPlaying;
-                using (new EditorGUI.DisabledScope(Application.isPlaying))
-                    List.DoLayoutList();
+                return;
             }
-            finally { EditorGUIUtility.labelWidth = labelWidth; }
+            // Deleting a populated object reference otherwise just clears it.
+            _joints.GetArrayElementAtIndex(index).objectReferenceValue = null;
+            _joints.DeleteArrayElementAtIndex(index);
+            _serializedObject.ApplyModifiedProperties();
+            _list.ClearSelection();
+        }
+
+        private void RemoveSelectedJoint()
+        {
+            int index = _list.selectedIndex;
+            if (index < 0)
+            {
+                index = _joints.arraySize - 1;
+            }
+            RemoveJoint(index);
+        }
+
+        private void Refresh()
+        {
+            _foldout.text = $"Joints ({_joints.arraySize + 1})";
+
+            bool playing = Application.isPlaying;
+            if (playing != _playing)
+            {
+                _playing = playing;
+                _list.reorderable = !playing;
+                _list.showAddRemoveFooter = !playing;
+                _list.SetEnabled(!playing);
+            }
+
+            // The first stored joint is the Point junction's pivot, so its label follows the mode.
+            MultiFABRIKJunctionMode mode = _chain.Junction;
+            if (mode != _labeledMode)
+            {
+                _labeledMode = mode;
+                _list.RefreshItems();
+            }
+        }
+
+        private static VisualElement MakeItem()
+        {
+            var field = new PropertyField();
+            field.AddToClassList(ItemClass);
+            return field;
+        }
+
+        private void BindItem(VisualElement element, int index)
+        {
+            if (index >= _joints.arraySize)
+            {
+                return;
+            }
+            var field = (PropertyField)element;
+            bool pivot = index == 0 && _chain.Junction == MultiFABRIKJunctionMode.Point;
+            if (pivot)
+            {
+                field.label = "1 (Pivot)";
+                OpenIKEditorUI.SetTooltip(field, MultiFABRIKEditorUtility.PivotTooltip);
+            }
+            else
+            {
+                field.label = (index + 1).ToString();
+                OpenIKEditorUI.SetTooltip(field, "Next joint in root-to-tip order.");
+            }
+            field.BindProperty(_joints.GetArrayElementAtIndex(index));
+        }
+
+        private static void UnbindItem(VisualElement element, int index)
+        {
+            ((PropertyField)element).Unbind();
+        }
+
+        private static VisualElement MakeNoneElement()
+        {
+            var label = new Label("Add the next joint with +.");
+            label.AddToClassList(OpenIKEditorUI.MiniLabelClass);
+            return label;
         }
     }
 }

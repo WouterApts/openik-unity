@@ -13,7 +13,7 @@ namespace OpenIK
         None = 0,
         /// <summary>The joint's rotation relative to its IK parent can be speed limited (degrees per second).</summary>
         Angular = 1,
-        /// <summary>The joint's translation relative to its IK parent can be speed limited (metres per second).</summary>
+        /// <summary>The joint's translation relative to its IK parent can be speed limited (meters per second).</summary>
         Linear = 2
     }
 
@@ -29,7 +29,7 @@ namespace OpenIK
         /// <summary>Maximum angular speed in degrees per second. Never negative or NaN.</summary>
         public readonly float MaxAngularSpeed;
 
-        /// <summary>Maximum linear speed in metres per second. Never negative or NaN.</summary>
+        /// <summary>Maximum linear speed in meters per second. Never negative or NaN.</summary>
         public readonly float MaxLinearSpeed;
 
         public JointMotionLimit(bool limitSpeed, float maxAngularSpeed, float maxLinearSpeed)
@@ -96,7 +96,7 @@ namespace OpenIK
         /// </summary>
         float GetMotionDistance(Quaternion currentDeviation, Quaternion desiredDeviation);
 
-        /// <param name="currentDeviation">The joint's actual deviation from rest pose at the start of the step.</param>
+        /// <param name="currentDeviation">The joint's actual deviation from reference pose at the start of the step.</param>
         /// <param name="desiredDeviation">The solved deviation the joint is moving toward.</param>
         /// <param name="maxDegrees">Nonnegative angular budget for this step.</param>
         /// <param name="appliedDeviation">The deviation to apply this step.</param>
@@ -118,14 +118,14 @@ namespace OpenIK
     public interface ISegmentMotionProvider
     {
         /// <summary>
-        /// Distance in metres the joint still has to travel from <paramref name="currentLocalOffset"/>
+        /// Distance in meters the joint still has to travel from <paramref name="currentLocalOffset"/>
         /// to <paramref name="desiredLocalOffset"/> along the path that <see cref="StepLocalOffset"/> follows.
         /// </summary>
         float GetMotionDistance(Vector3 currentLocalOffset, Vector3 desiredLocalOffset);
 
-        /// <param name="currentLocalOffset">The joint's actual offset from rest pose at the start of the step.</param>
+        /// <param name="currentLocalOffset">The joint's actual offset from reference pose at the start of the step.</param>
         /// <param name="desiredLocalOffset">The solved offset the joint is moving toward.</param>
-        /// <param name="maxDistance">Nonnegative distance budget for this step, in metres.</param>
+        /// <param name="maxDistance">Nonnegative distance budget for this step, in meters.</param>
         /// <param name="appliedLocalOffset">The offset to apply this step.</param>
         JointMotionStep StepLocalOffset(
             Vector3 currentLocalOffset,

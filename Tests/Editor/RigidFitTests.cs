@@ -30,7 +30,7 @@ namespace OpenIK.Editor.Tests
         public void RandomExactFits_ConvergeFromNinetyDegreesAway()
         {
             var random = new System.Random(417);
-            var rest = new Vector3[5];
+            var reference = new Vector3[5];
             var goals = new Vector3[5];
             var weights = new[] { 1f, 0.2f, 0.7f, 1f, 0.5f };
             for (int sample = 0; sample < 100; sample++)
@@ -39,10 +39,10 @@ namespace OpenIK.Editor.Tests
                 Quaternion expected = Quaternion.AngleAxis(90f, axis);
                 for (int i = 0; i < 5; i++)
                 {
-                    rest[i] = RandomVector(random);
-                    goals[i] = expected * rest[i] + Vector3.one;
+                    reference[i] = RandomVector(random);
+                    goals[i] = expected * reference[i] + Vector3.one;
                 }
-                RigidFit.FitPose(rest, goals, weights, 5, Vector3.zero, Quaternion.identity,
+                RigidFit.FitPose(reference, goals, weights, 5, Vector3.zero, Quaternion.identity,
                     out var p, out var r);
                 Assert.That(Vector3.Distance(p, Vector3.one), Is.LessThan(2e-4f), $"sample {sample}");
                 AssertRotation(r, expected, 2e-4f);
@@ -69,11 +69,11 @@ namespace OpenIK.Editor.Tests
         [Test]
         public void TwoPoints_PreserveIncomingTwist()
         {
-            var rest = new[] { Vector3.left, Vector3.right };
+            var reference = new[] { Vector3.left, Vector3.right };
             Quaternion start = Quaternion.AngleAxis(57f, Vector3.right);
             Quaternion swing = Quaternion.AngleAxis(35f, Vector3.forward);
-            var goals = new[] { swing * rest[0] + Vector3.up, swing * rest[1] + Vector3.up };
-            RigidFit.FitPose(rest, goals, new[] { 1f, 1f }, 2, Vector3.zero, start, out var p, out var r);
+            var goals = new[] { swing * reference[0] + Vector3.up, swing * reference[1] + Vector3.up };
+            RigidFit.FitPose(reference, goals, new[] { 1f, 1f }, 2, Vector3.zero, start, out var p, out var r);
             AssertRotation(r, swing * start, 1e-4f);
             Assert.That(Vector3.Distance(p, Vector3.up), Is.LessThan(1e-5f));
         }
@@ -81,9 +81,9 @@ namespace OpenIK.Editor.Tests
         [Test]
         public void Weights_MoveTheTranslationTowardTheHeavierPoint()
         {
-            var rest = new[] { Vector3.zero, Vector3.zero };
+            var reference = new[] { Vector3.zero, Vector3.zero };
             var goals = new[] { Vector3.zero, Vector3.right };
-            RigidFit.FitPose(rest, goals, new[] { 1f, 3f }, 2, Vector3.zero, Quaternion.identity, out var p, out var r);
+            RigidFit.FitPose(reference, goals, new[] { 1f, 3f }, 2, Vector3.zero, Quaternion.identity, out var p, out var r);
             Assert.That(p.x, Is.EqualTo(0.75f).Within(1e-6f));
             AssertRotation(r, Quaternion.identity, 1e-6f);
         }
@@ -91,12 +91,12 @@ namespace OpenIK.Editor.Tests
         [Test]
         public void DegenerateFits_ReturnFiniteStartRotationAndZeroWeightsKeepPosition()
         {
-            var rest = new[] { Vector3.zero, Vector3.zero, Vector3.zero };
+            var reference = new[] { Vector3.zero, Vector3.zero, Vector3.zero };
             var goals = new[] { Vector3.one, Vector3.one, Vector3.one };
             Quaternion start = Quaternion.Euler(10f, 20f, 30f);
             foreach (var weights in new[] { new[] { 0f, 0f, 0f }, new[] { 1f, 1f, 1f }, new[] { 1f, 0f, 0f } })
             {
-                RigidFit.FitPose(rest, goals, weights, 3, Vector3.left, start, out var p, out var r);
+                RigidFit.FitPose(reference, goals, weights, 3, Vector3.left, start, out var p, out var r);
                 AssertRotation(r, start, 1e-6f);
                 Assert.That(p, Is.EqualTo(weights[0] == 0f ? Vector3.left : Vector3.one));
             }

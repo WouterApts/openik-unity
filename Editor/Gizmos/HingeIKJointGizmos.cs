@@ -13,7 +13,7 @@ namespace OpenIK.Editor
             if (!joint.jointIsEnabled) return;
 
             Vector3 pos = joint.transform.position;
-            Quaternion rot = joint.GetConstraintBaseRotation();
+            Quaternion rot = ConstrainedJointGizmos.GetReferenceFrame(joint).rotation;
             Vector3 hingeAxisWorld = rot * joint.hingeAxis.normalized;
 
             // Compute zero reference from hingeAxis + zeroAngleOffset
@@ -25,21 +25,22 @@ namespace OpenIK.Editor
             Vector3 zeroRefLocal = Quaternion.AngleAxis(joint.zeroAngleOffset, hinge) * baseDir;
             Vector3 zeroRefWorld = rot * zeroRefLocal;
 
-            float arcRadius = 1f * joint.RangeSize;
+            float arcRadius = OpenIKPreferences.ScaledLimitSize(joint.RangeSize);
 
             var prevZTest = Handles.zTest;
             Handles.zTest = CompareFunction.Always;
 
             // Draw joint dot
-            Handles.color = Color.yellow;
-            Handles.SphereHandleCap(0, pos, Quaternion.identity, 0.08f, EventType.Repaint);
+            Color limitColor = OpenIKPreferences.JointLimitColor.Value;
+            Handles.color = limitColor;
+            Handles.SphereHandleCap(0, pos, Quaternion.identity, OpenIKPreferences.ScaledMarkerSize(0.08f), EventType.Repaint);
 
             // Draw hinge axis
             Handles.DrawAAPolyLine(4f, pos - hingeAxisWorld * arcRadius * 0.4f, pos + hingeAxisWorld * arcRadius * 0.4f);
 
             // Draw arc showing hinge range
             int segments = 32;
-            Handles.color = Color.yellow;
+            Handles.color = limitColor;
             Vector3 prevPoint = Vector3.zero;
             for (int i = 0; i <= segments; i++)
             {
@@ -53,11 +54,11 @@ namespace OpenIK.Editor
             }
 
             // Draw zero-angle reference line
-            Handles.color = new Color(1f, 1f, 0f, 0.2f);
+            Handles.color = OpenIKPreferences.Faded(limitColor, 0.2f);
             Handles.DrawLine(pos, pos + zeroRefWorld * arcRadius);
 
             // Draw lines from joint to arc extents
-            Handles.color = new Color(1f, 1f, 0f, 0.5f);
+            Handles.color = OpenIKPreferences.Faded(limitColor, 0.5f);
             Vector3 minDir = Quaternion.AngleAxis(joint.hingeMinAngle, hingeAxisWorld) * zeroRefWorld;
             Vector3 maxDir = Quaternion.AngleAxis(joint.hingeMaxAngle, hingeAxisWorld) * zeroRefWorld;
             Handles.DrawLine(pos, pos + minDir * arcRadius);

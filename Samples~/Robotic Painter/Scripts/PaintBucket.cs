@@ -20,17 +20,17 @@ namespace OpenIK.Showcase
         [Tooltip("Local-space height of the bucket rim above its origin.")]
         [SerializeField] private float rimLocalHeight = 1.4f;
 
-        [Tooltip("World-space metres above the rim used for the pre-dip and post-dip waypoint.")]
+        [Tooltip("World-space meters above the rim used for the pre-dip and post-dip waypoint.")]
         [SerializeField, Min(0.01f)] private float approachHeight = 1f;
 
         [Header("Animation")]
-        [Tooltip("Average travel speed in metres per second when approaching and returning to idle.")]
+        [Tooltip("Average travel speed in meters per second when approaching and returning to idle.")]
         [SerializeField, Min(0.01f)] private float approachSpeed = 4.5f;
 
-        [Tooltip("Average travel speed in metres per second when dipping, with eased starts and stops.")]
+        [Tooltip("Average travel speed in meters per second when dipping, with eased starts and stops.")]
         [SerializeField, Min(0.01f)] private float dipSpeed = 3f;
 
-        [Tooltip("Average travel speed in metres per second when lifting out of the paint.")]
+        [Tooltip("Average travel speed in meters per second when lifting out of the paint.")]
         [SerializeField, Min(0.01f)] private float backOffSpeed = 4f;
 
         [Header("References")]

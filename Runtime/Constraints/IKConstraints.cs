@@ -3,17 +3,22 @@ using UnityEngine;
 namespace OpenIK
 {
     // -- Interfaces --
-    /// <summary>Limits how a joint rotates away from its rest pose. A ConstrainedJoint creates one for the solver.</summary>
+    /// <summary>Limits how a joint rotates away from its reference pose. A ConstrainedJoint creates one for the solver.</summary>
     public interface IAngularConstraint : IJacobianDofProvider
     {
-        /// <summary>Rest pose data for creating or rebinding an angular constraint.</summary>
+        /// <summary>Reference pose data for creating or rebinding an angular constraint.</summary>
         public readonly struct SetupData
         {
-            public readonly Quaternion RestLocalRotation;
+            public readonly Quaternion ReferenceLocalRotation;
 
+            /// <summary>Legacy name for <see cref="ReferenceLocalRotation"/>, kept for compatibility.</summary>
+            [System.Obsolete("Use ReferenceLocalRotation instead.")]
+            public Quaternion RestLocalRotation => ReferenceLocalRotation;
+
+            // Keep the parameter name for callers that use named arguments.
             public SetupData(Quaternion restLocalRotation)
             {
-                RestLocalRotation = restLocalRotation;
+                ReferenceLocalRotation = restLocalRotation;
             }
         }
 
@@ -25,20 +30,29 @@ namespace OpenIK
     }
 
     /// <summary>
-    /// Limits a joint's offset from its IK parent, for example a fixed bone length or a slider.
+    /// Limits a joint's offset from its IK parent, for example a fixed segment length or a slider.
     /// A ConstrainedJoint creates one for the solver.
     /// </summary>
     public interface ISegmentConstraint : IJacobianDofProvider
     {
-        /// <summary>Rest pose data for creating or rebinding a segment constraint.</summary>
+        /// <summary>Reference pose data for creating or rebinding a segment constraint.</summary>
         public readonly struct SetupData
         {
-            public readonly Vector3 RestLocalOffset;
-            public readonly float RestLocalOffsetLength;
+            public readonly Vector3 ReferenceLocalOffset;
+            public readonly float ReferenceLocalOffsetLength;
             public readonly Quaternion ParentRotation;
             public readonly Quaternion ChildRotation;
             public readonly bool HasParent;
 
+            /// <summary>Legacy name for <see cref="ReferenceLocalOffset"/>, kept for compatibility.</summary>
+            [System.Obsolete("Use ReferenceLocalOffset instead.")]
+            public Vector3 RestLocalOffset => ReferenceLocalOffset;
+
+            /// <summary>Legacy name for <see cref="ReferenceLocalOffsetLength"/>, kept for compatibility.</summary>
+            [System.Obsolete("Use ReferenceLocalOffsetLength instead.")]
+            public float RestLocalOffsetLength => ReferenceLocalOffsetLength;
+
+            // Keep the parameter names for callers that use named arguments.
             public SetupData(
                 Vector3 restLocalOffset,
                 float restLocalOffsetLength,
@@ -46,8 +60,8 @@ namespace OpenIK
                 Quaternion childRotation,
                 bool hasParent)
             {
-                RestLocalOffset = restLocalOffset;
-                RestLocalOffsetLength = restLocalOffsetLength;
+                ReferenceLocalOffset = restLocalOffset;
+                ReferenceLocalOffsetLength = restLocalOffsetLength;
                 ParentRotation = parentRotation;
                 ChildRotation = childRotation;
                 HasParent = hasParent;
@@ -72,7 +86,11 @@ namespace OpenIK
         float MaxReach { get; }
         bool RequiresExplicitTransformPosition { get; }
 
+        // ResetToRest and GetRestLocalOffset keep their legacy names so existing custom constraints still compile.
+        /// <summary>Legacy name for resetting the segment to its reference value. Call ResetToReference in new code.</summary>
         void ResetToRest();
+        /// <summary>Legacy name for the reference offset in the IK parent's rotation frame. Call GetReferenceLocalOffset in new code.</summary>
+        /// <returns>The offset in world units, clamped to the segment's limits.</returns>
         Vector3 GetRestLocalOffset();
         Vector3 GetCurrentLocalOffset();
         Vector3 ConstrainParentPosition(in SolveContext context);
@@ -80,38 +98,63 @@ namespace OpenIK
         void SyncFromLocalOffset(Vector3 localOffset);
     }
 
+    /// <summary>Reference pose methods for every segment constraint, including custom ones.</summary>
+    public static class SegmentConstraintExtensions
+    {
+        /// <summary>Resets the segment to its reference value within its limits.</summary>
+        /// <param name="segment">The segment to reset.</param>
+        public static void ResetToReference(this ISegmentConstraint segment) => segment.ResetToRest();
+
+        /// <summary>Returns the reference offset in the IK parent's rotation frame.</summary>
+        /// <param name="segment">The segment whose offset to read.</param>
+        /// <returns>The offset in world units, clamped to the segment's limits.</returns>
+        public static Vector3 GetReferenceLocalOffset(this ISegmentConstraint segment) => segment.GetRestLocalOffset();
+    }
+
 
     // -- Implementations --
-    /// <summary>Keeps a joint at its rest offset from its IK parent. Used for joints without a slider.</summary>
+    /// <summary>Keeps a joint at its reference offset from its IK parent. Used for joints without a slider.</summary>
     public sealed class RigidSegmentConstraint : ISegmentConstraint
     {
-        private Vector3 _restLocalOffset;
-        private float _restLocalOffsetLength;
+        private Vector3 _referenceLocalOffset;
+        private float _referenceLocalOffsetLength;
 
         public RigidSegmentConstraint() { }
 
         public RigidSegmentConstraint(in ISegmentConstraint.SetupData setupData)
         {
-            _restLocalOffset = setupData.RestLocalOffset;
-            _restLocalOffsetLength = setupData.RestLocalOffsetLength;
+            _referenceLocalOffset = setupData.ReferenceLocalOffset;
+            _referenceLocalOffsetLength = setupData.ReferenceLocalOffsetLength;
         }
 
-        public float MaxReach => _restLocalOffsetLength;
+        public float MaxReach => _referenceLocalOffsetLength;
         public bool RequiresExplicitTransformPosition => false;
         public int DofCount => 0;
 
-        public void ResetToRest() { }
+        /// <summary>Keeps the fixed reference offset. Rigid segments have no travel state to reset.</summary>
+        public void ResetToReference() { }
 
-        public Vector3 GetRestLocalOffset() => _restLocalOffset;
+        /// <summary>Returns the fixed reference offset in the IK parent's rotation frame.</summary>
+        /// <returns>The offset in world units.</returns>
+        public Vector3 GetReferenceLocalOffset() => _referenceLocalOffset;
 
-        public Vector3 GetCurrentLocalOffset() => _restLocalOffset;
+        /// <summary>Legacy name for <see cref="ResetToReference"/>, kept for compatibility.</summary>
+        [System.Obsolete("Use ResetToReference instead.")]
+        public void ResetToRest() => ResetToReference();
+
+        /// <summary>Legacy name for <see cref="GetReferenceLocalOffset"/>, kept for compatibility.</summary>
+        /// <returns>The reference offset in the IK parent's rotation frame, in world units.</returns>
+        [System.Obsolete("Use GetReferenceLocalOffset instead.")]
+        public Vector3 GetRestLocalOffset() => GetReferenceLocalOffset();
+
+        public Vector3 GetCurrentLocalOffset() => _referenceLocalOffset;
 
         public Vector3 ConstrainParentPosition(in ISegmentConstraint.SolveContext context)
         {
             float currentDist = Vector3.Distance(context.ParentPosition, context.ChildPosition);
             if (currentDist > 0f)
             {
-                float lambda = _restLocalOffsetLength / currentDist;
+                float lambda = _referenceLocalOffsetLength / currentDist;
                 return (1f - lambda) * context.ChildPosition + lambda * context.ParentPosition;
             }
 
@@ -120,7 +163,7 @@ namespace OpenIK
 
         public Vector3 ConstrainChildPosition(in ISegmentConstraint.SolveContext context)
         {
-            return context.ParentPosition + context.ParentRotation * _restLocalOffset;
+            return context.ParentPosition + context.ParentRotation * _referenceLocalOffset;
         }
 
         public void SyncFromLocalOffset(Vector3 localOffset) { }
@@ -135,7 +178,7 @@ namespace OpenIK
     /// <summary>Lets a joint slide along an axis within its travel limits. SliderIKJoint creates it.</summary>
     public sealed class SliderSegmentConstraint : ISegmentConstraint, ISegmentMotionProvider
     {
-        // How far, in metres, a starting offset may lie off the slide axis or outside the travel range
+        // How far, in meters, a starting offset may lie off the slide axis or outside the travel range
         // before it counts as outside the limits.
         private const float OutsideLimitsTolerance = 1e-3f;
 
@@ -159,8 +202,8 @@ namespace OpenIK
         private Config _config;
         private Vector3 _fixedOffsetLocal;
         private Vector3 _slideAxisParentLocal = Vector3.forward;
-        private float _restSlideOffset;
-        private float _restSlide;
+        private float _referenceSlideOffset;
+        private float _referenceSlide;
         private float _currentSlide;
         private float _maxReach;
 
@@ -176,22 +219,33 @@ namespace OpenIK
 
         public Vector3 FixedOffsetLocal => _fixedOffsetLocal;
         public Vector3 SlideAxisParentLocal => _slideAxisParentLocal;
-        public float RestSlideOffset => _restSlideOffset;
-        public float RestSlide => _restSlide;
+        /// <summary>Distance along the slide axis from the IK parent in the reference pose, in world units.</summary>
+        public float ReferenceSlideOffset => _referenceSlideOffset;
+        /// <summary>Starting travel from the reference position: zero clamped to the travel limits, in world units.</summary>
+        public float ReferenceSlide => _referenceSlide;
+
+        /// <summary>Legacy name for <see cref="ReferenceSlideOffset"/>, kept for compatibility.</summary>
+        [System.Obsolete("Use ReferenceSlideOffset instead.")]
+        public float RestSlideOffset => ReferenceSlideOffset;
+
+        /// <summary>Legacy name for <see cref="ReferenceSlide"/>, kept for compatibility.</summary>
+        [System.Obsolete("Use ReferenceSlide instead.")]
+        public float RestSlide => ReferenceSlide;
         public float CurrentSlide => _currentSlide;
 
-        /// <summary>Updates the travel limits. The slide axis and rest offset keep their values from setup.</summary>
+        /// <summary>Updates the travel limits. The slide axis and reference offset keep their values from setup.</summary>
         public void ApplyConfig(Config config)
         {
             _config = new Config(_config.SlideAxisNormalized, config.MinLength, config.MaxLength);
-            _restSlide = ClampRelativeSlide(0f);
+            _referenceSlide = ClampRelativeSlide(0f);
             _currentSlide = ClampRelativeSlide(_currentSlide);
             _maxReach = ComputeMaxReach();
         }
 
-        public void ResetToRest()
+        /// <summary>Resets travel to the reference position, clamped to the current travel limits.</summary>
+        public void ResetToReference()
         {
-            _currentSlide = _restSlide;
+            _currentSlide = _referenceSlide;
         }
 
         public void SetCurrentSlide(float relativeSlide)
@@ -199,7 +253,18 @@ namespace OpenIK
             _currentSlide = ClampRelativeSlide(relativeSlide);
         }
 
-        public Vector3 GetRestLocalOffset() => GetLocalOffset(_restSlide);
+        /// <summary>Returns the reference offset in the IK parent's rotation frame.</summary>
+        /// <returns>The offset in world units, clamped to the current travel limits.</returns>
+        public Vector3 GetReferenceLocalOffset() => GetLocalOffset(_referenceSlide);
+
+        /// <summary>Legacy name for <see cref="ResetToReference"/>, kept for compatibility.</summary>
+        [System.Obsolete("Use ResetToReference instead.")]
+        public void ResetToRest() => ResetToReference();
+
+        /// <summary>Legacy name for <see cref="GetReferenceLocalOffset"/>, kept for compatibility.</summary>
+        /// <returns>The offset in the IK parent's rotation frame, in world units, clamped to the travel limits.</returns>
+        [System.Obsolete("Use GetReferenceLocalOffset instead.")]
+        public Vector3 GetRestLocalOffset() => GetReferenceLocalOffset();
 
         public Vector3 GetCurrentLocalOffset() => GetLocalOffset(_currentSlide);
 
@@ -211,7 +276,7 @@ namespace OpenIK
                 context.ChildPosition - anchorOffsetWorld - context.ParentPosition,
                 axisWorld);
 
-            _currentSlide = ClampRelativeSlide(absoluteSlide - _restSlideOffset);
+            _currentSlide = ClampRelativeSlide(absoluteSlide - _referenceSlideOffset);
             return context.ChildPosition
                 - anchorOffsetWorld
                 - axisWorld * GetAbsoluteSlide(_currentSlide);
@@ -222,14 +287,14 @@ namespace OpenIK
             Vector3 axisWorld = GetAxisWorld(context.ParentRotation);
             Vector3 anchorWorld = context.ParentPosition + context.ParentRotation * _fixedOffsetLocal;
             float absoluteSlide = Vector3.Dot(context.ChildPosition - anchorWorld, axisWorld);
-            _currentSlide = ClampRelativeSlide(absoluteSlide - _restSlideOffset);
+            _currentSlide = ClampRelativeSlide(absoluteSlide - _referenceSlideOffset);
             return anchorWorld + axisWorld * GetAbsoluteSlide(_currentSlide);
         }
 
         public void SyncFromLocalOffset(Vector3 localOffset)
         {
             float absoluteSlide = Vector3.Dot(localOffset, _slideAxisParentLocal);
-            _currentSlide = ClampRelativeSlide(absoluteSlide - _restSlideOffset);
+            _currentSlide = ClampRelativeSlide(absoluteSlide - _referenceSlideOffset);
         }
 
         public float GetMotionDistance(Vector3 currentLocalOffset, Vector3 desiredLocalOffset)
@@ -245,8 +310,8 @@ namespace OpenIK
             float maxDistance,
             out Vector3 appliedLocalOffset)
         {
-            float currentSlide = Vector3.Dot(currentLocalOffset, _slideAxisParentLocal) - _restSlideOffset;
-            float desiredSlide = Vector3.Dot(desiredLocalOffset, _slideAxisParentLocal) - _restSlideOffset;
+            float currentSlide = Vector3.Dot(currentLocalOffset, _slideAxisParentLocal) - _referenceSlideOffset;
+            float desiredSlide = Vector3.Dot(desiredLocalOffset, _slideAxisParentLocal) - _referenceSlideOffset;
 
             bool startedOutsideLimits =
                 currentSlide < _config.MinLength - OutsideLimitsTolerance ||
@@ -293,12 +358,12 @@ namespace OpenIK
             if (slideAxisParentLocal.sqrMagnitude < 1e-8f)
                 slideAxisParentLocal = Vector3.forward;
 
-            float capturedSlide = Vector3.Dot(setupData.RestLocalOffset, slideAxisParentLocal);
+            float capturedSlide = Vector3.Dot(setupData.ReferenceLocalOffset, slideAxisParentLocal);
             _slideAxisParentLocal = slideAxisParentLocal;
-            _fixedOffsetLocal = setupData.RestLocalOffset - slideAxisParentLocal * capturedSlide;
-            _restSlideOffset = capturedSlide;
-            _restSlide = ClampRelativeSlide(0f);
-            _currentSlide = _restSlide;
+            _fixedOffsetLocal = setupData.ReferenceLocalOffset - slideAxisParentLocal * capturedSlide;
+            _referenceSlideOffset = capturedSlide;
+            _referenceSlide = ClampRelativeSlide(0f);
+            _currentSlide = _referenceSlide;
             _maxReach = ComputeMaxReach();
         }
 
@@ -309,7 +374,7 @@ namespace OpenIK
 
         private float GetAbsoluteSlide(float relativeSlide)
         {
-            return _restSlideOffset + relativeSlide;
+            return _referenceSlideOffset + relativeSlide;
         }
 
         private Vector3 GetLocalOffset(float relativeSlide)
@@ -384,7 +449,7 @@ namespace OpenIK
         }
     }
 
-    /// <summary>Keeps a joint at its rest rotation relative to its IK parent. Used by slider joints.</summary>
+    /// <summary>Keeps a joint at its reference rotation relative to its IK parent. Used by slider joints.</summary>
     public sealed class FixedAngularConstraint : AngularConstraintBase
     {
         public override int DofCount => 0;

@@ -21,20 +21,28 @@ namespace OpenIK
         [Tooltip("Use this joint's constraints and speed limits during IK solving. Turning this off keeps the transform in the chain.")]
         public bool jointIsEnabled = true;
 
-        /// <summary>The joint's world rotation when it was initialized.</summary>
+        /// <summary>The joint's reference rotation in world space, recorded at initialization.</summary>
         public Quaternion InitialWorldRotation { get; private set; }
 
-        /// <summary>The joint's world position when it was initialized.</summary>
+        /// <summary>The joint's reference position in world space, recorded at initialization.</summary>
         public Vector3 InitialWorldPosition { get; private set; }
 
-        /// <summary>The joint's rotation at initialization, relative to its IK parent's rotation at initialization.</summary>
-        public Quaternion RestPoseRotation { get; private set; }
+        /// <summary>The joint's reference rotation relative to its IK parent's reference rotation.</summary>
+        public Quaternion ReferencePoseRotation { get; private set; }
 
         /// <summary>
         /// The joint's offset from its IK parent at initialization, in world units, in the IK parent's
         /// rotation frame at initialization.
         /// </summary>
-        public Vector3 RestPoseOffset { get; private set; }
+        public Vector3 ReferencePoseOffset { get; private set; }
+
+        /// <summary>Legacy name for <see cref="ReferencePoseRotation"/>, kept for compatibility.</summary>
+        [System.Obsolete("Use ReferencePoseRotation instead.")]
+        public Quaternion RestPoseRotation => ReferencePoseRotation;
+
+        /// <summary>Legacy name for <see cref="ReferencePoseOffset"/>, kept for compatibility.</summary>
+        [System.Obsolete("Use ReferencePoseOffset instead.")]
+        public Vector3 RestPoseOffset => ReferencePoseOffset;
 
         private Transform _ikParentTransform;
 
@@ -48,6 +56,15 @@ namespace OpenIK
             UpdateConstraints();
         }
 
+        // Sets the cached constraint frame from the reference pose, independent of the current animation.
+        internal void SetReferencePose(Transform parent, Pose childPose, Pose parentPose)
+        {
+            IKParentTransform = parent;
+            InitialWorldPosition = childPose.position;
+            InitialWorldRotation = childPose.rotation;
+            ComputeReferencePose(parentPose.position, parentPose.rotation);
+        }
+
         /// <summary>Refreshes the cached constraint data of this joint type.</summary>
         /// <remarks>
         /// The solver calls this during initialization and before each solve. Implementations should
@@ -55,19 +72,32 @@ namespace OpenIK
         /// </remarks>
         public abstract void UpdateConstraints();
 
-        public void ComputeRestPose(Quaternion parentInitialRotation)
+        /// <summary>Records the reference rotation relative to the IK parent.</summary>
+        /// <param name="parentInitialRotation">The IK parent's reference rotation in world space.</param>
+        public void ComputeReferencePose(Quaternion parentInitialRotation)
         {
-            RestPoseRotation = Quaternion.Inverse(parentInitialRotation) * InitialWorldRotation;
+            ReferencePoseRotation = Quaternion.Inverse(parentInitialRotation) * InitialWorldRotation;
         }
 
-        /// <summary>Records the rest rotation and the rest offset from the IK parent.</summary>
-        /// <param name="parentInitialPosition">The IK parent's world position at initialization.</param>
-        /// <param name="parentInitialRotation">The IK parent's world rotation at initialization.</param>
-        public void ComputeRestPose(Vector3 parentInitialPosition, Quaternion parentInitialRotation)
+        /// <summary>Records the reference rotation and the reference offset from the IK parent.</summary>
+        /// <param name="parentInitialPosition">The IK parent's reference position in world space.</param>
+        /// <param name="parentInitialRotation">The IK parent's reference rotation in world space.</param>
+        public void ComputeReferencePose(Vector3 parentInitialPosition, Quaternion parentInitialRotation)
         {
-            ComputeRestPose(parentInitialRotation);
-            RestPoseOffset = Quaternion.Inverse(parentInitialRotation) * (InitialWorldPosition - parentInitialPosition);
+            ComputeReferencePose(parentInitialRotation);
+            ReferencePoseOffset = Quaternion.Inverse(parentInitialRotation) * (InitialWorldPosition - parentInitialPosition);
         }
+
+        /// <summary>Legacy name for <see cref="ComputeReferencePose(Quaternion)"/>, kept for compatibility.</summary>
+        /// <param name="parentInitialRotation">The IK parent's reference rotation in world space.</param>
+        [System.Obsolete("Use ComputeReferencePose instead.")]
+        public void ComputeRestPose(Quaternion parentInitialRotation) => ComputeReferencePose(parentInitialRotation);
+
+        /// <summary>Legacy name for <see cref="ComputeReferencePose(Vector3, Quaternion)"/>, kept for compatibility.</summary>
+        /// <param name="parentInitialPosition">The IK parent's reference position in world space.</param>
+        [System.Obsolete("Use ComputeReferencePose instead.")]
+        public void ComputeRestPose(Vector3 parentInitialPosition, Quaternion parentInitialRotation) =>
+            ComputeReferencePose(parentInitialPosition, parentInitialRotation);
 
         /// <summary>
         /// Local rotation from the transform's forward axis to the joint's constraint frame. Each joint
@@ -76,24 +106,24 @@ namespace OpenIK
         public virtual Quaternion LocalConstraintAxisRotation => Quaternion.identity;
 
         /// <summary>
-        /// Returns the world rotation of the joint's rest pose. In Play mode it follows the IK parent's
+        /// Returns the world rotation of the joint's reference pose. In Play mode it follows the IK parent's
         /// current rotation. In Edit mode it is the joint's own rotation.
         /// </summary>
         public Quaternion GetConstraintBaseRotation()
         {
             if (_ikParentTransform != null && Application.isPlaying)
-                return _ikParentTransform.rotation * RestPoseRotation;
+                return _ikParentTransform.rotation * ReferencePoseRotation;
             return transform.rotation;
         }
 
         /// <summary>
-        /// Returns the world position of the joint's rest pose. In Play mode it follows the IK parent's
+        /// Returns the world position of the joint's reference pose. In Play mode it follows the IK parent's
         /// current pose. In Edit mode it is the joint's own position.
         /// </summary>
         public Vector3 GetConstraintBasePosition()
         {
             if (_ikParentTransform != null && Application.isPlaying)
-                return _ikParentTransform.position + _ikParentTransform.rotation * RestPoseOffset;
+                return _ikParentTransform.position + _ikParentTransform.rotation * ReferencePoseOffset;
             return transform.position;
         }
 
@@ -101,7 +131,7 @@ namespace OpenIK
         [SerializeField] private GizmoDrawMode gizmoMode = GizmoDrawMode.SelectedOnly;
         public GizmoDrawMode GizmoMode => gizmoMode;
 
-        [Tooltip("Scale of the hinge and ball-socket range gizmos relative to a one-unit radius. Does not change the joint ball.")]
+        [Tooltip("Scale of the hinge and ball-socket range gizmos. Limit Size in Preferences > OpenIK scales them further. Does not change the joint ball.")]
         [Min(0f)]
         [SerializeField] private float rangeSize = 0.5f;
         public float RangeSize => Mathf.Max(0f, rangeSize);
@@ -117,8 +147,8 @@ namespace OpenIK
                  "Zero holds the joint still; its parent can still carry it.")]
         [Min(0f)] public float maxAngularSpeed = 90f;
 
-        /// <summary>Maximum travel speed along the slide axis, in metres per second.</summary>
-        [Tooltip("Maximum travel speed along the slide axis, in metres per second. " +
+        /// <summary>Maximum travel speed along the slide axis, in meters per second.</summary>
+        [Tooltip("Maximum travel speed along the slide axis, in meters per second. " +
                  "Zero holds the slide still; its parent can still carry it.")]
         [Min(0f)] public float maxLinearSpeed = 0.5f;
 

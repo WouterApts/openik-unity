@@ -1,0 +1,29 @@
+{
+  "name": "OpenIK.Editor.Timeline",
+  "rootNamespace": "OpenIK.Editor.Timeline",
+  "references": [
+    "OpenIK.Runtime",
+    "OpenIK.Editor",
+    "Unity.Timeline",
+    "Unity.Timeline.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "OPENIK_TIMELINE"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.timeline",
+      "expression": "1.0.0",
+      "define": "OPENIK_TIMELINE"
+    }
+  ],
+  "noEngineReferences": false
+}

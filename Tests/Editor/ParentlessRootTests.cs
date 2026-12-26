@@ -56,6 +56,40 @@ namespace OpenIK.Editor.Tests
             }
         }
 
+        [Test]
+        public void AimSolver_ParentlessRoot_StaysWithinItsLimitsInWorldSpace()
+        {
+            var created = new List<GameObject>();
+            try
+            {
+                // The target lies to the side, so the joint would have to turn around its up axis.
+                Transform joint = CreateJoint("Joint", null, Vector3.zero, created);
+                Transform muzzle = CreateJoint("Muzzle", joint, Vector3.zero, created);
+                AddNarrowHinge(joint);
+
+                Transform target = new GameObject("Target").transform;
+                created.Add(target.gameObject);
+                target.position = new Vector3(10f, 0f, 0f);
+
+                var solver = joint.gameObject.AddComponent<AimIKSolver>();
+                solver.Target = target;
+                solver.AimTransform = muzzle;
+                solver.SetChain(new[] { joint });
+
+                Assert.That(solver.Solve(), Is.True);
+                Quaternion jointRotation = solver.LastSolution.WorldRotations[0];
+                Assert.That(Quaternion.Angle(jointRotation, Quaternion.identity), Is.LessThanOrEqualTo(NarrowLimit + AngleEpsilon));
+                Assert.That(solver.LastSolution.FinalError, Is.GreaterThan(45f));
+            }
+            finally
+            {
+                foreach (GameObject gameObject in created)
+                {
+                    Object.DestroyImmediate(gameObject);
+                }
+            }
+        }
+
         private static Transform CreateJoint(string name, Transform parent, Vector3 localPosition, List<GameObject> created)
         {
             Transform joint = new GameObject(name).transform;

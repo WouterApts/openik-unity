@@ -13,9 +13,9 @@ namespace OpenIK
         public Vector3 slideAxis = Vector3.forward;
 
         [Header("Slider Limits")]
-        [Tooltip("Minimum signed travel along the slider axis, measured from the authored rest position.")]
+        [Tooltip("Minimum signed travel along the slider axis, measured from the authored reference position.")]
         public float minLength = 0f;
-        [Tooltip("Maximum signed travel along the slider axis, measured from the authored rest position.")]
+        [Tooltip("Maximum signed travel along the slider axis, measured from the authored reference position.")]
         public float maxLength = 1f;
 
         public Vector3 SlideAxisNormalized { get; private set; } = Vector3.forward;

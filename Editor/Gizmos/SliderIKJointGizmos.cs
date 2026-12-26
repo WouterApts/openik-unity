@@ -13,24 +13,28 @@ namespace OpenIK.Editor
             if (!joint.jointIsEnabled) return;
 
             Vector3 pos = joint.transform.position;
-            Vector3 basePos = joint.GetConstraintBasePosition();
+            Pose reference = ConstrainedJointGizmos.GetReferenceFrame(joint);
+            Vector3 basePos = reference.position;
             Vector3 axisLocal = joint.slideAxis.sqrMagnitude > 1e-8f
                 ? joint.slideAxis.normalized
                 : Vector3.forward;
-            Vector3 axisWorld = joint.GetConstraintBaseRotation() * axisLocal;
+            Vector3 axisWorld = reference.rotation * axisLocal;
             Vector3 start = basePos + axisWorld * Mathf.Min(joint.minLength, joint.maxLength);
             Vector3 end = basePos + axisWorld * Mathf.Max(joint.minLength, joint.maxLength);
 
             var prevZTest = Handles.zTest;
             Handles.zTest = CompareFunction.Always;
 
-            Handles.color = Color.yellow;
-            Handles.SphereHandleCap(0, pos, Quaternion.identity, 0.08f, EventType.Repaint);
+            Color limitColor = OpenIKPreferences.JointLimitColor.Value;
+            float jointSize = OpenIKPreferences.ScaledMarkerSize(0.08f);
+            float endSize = OpenIKPreferences.ScaledMarkerSize(0.06f);
+            Handles.color = limitColor;
+            Handles.SphereHandleCap(0, pos, Quaternion.identity, jointSize, EventType.Repaint);
             Handles.DrawAAPolyLine(4f, start, end);
-            Handles.SphereHandleCap(0, start, Quaternion.identity, 0.06f, EventType.Repaint);
-            Handles.SphereHandleCap(0, end, Quaternion.identity, 0.06f, EventType.Repaint);
+            Handles.SphereHandleCap(0, start, Quaternion.identity, endSize, EventType.Repaint);
+            Handles.SphereHandleCap(0, end, Quaternion.identity, endSize, EventType.Repaint);
 
-            Handles.color = new Color(1f, 1f, 0f, 0.3f);
+            Handles.color = OpenIKPreferences.Faded(limitColor, 0.3f);
             Handles.DrawDottedLine(pos, start, 4f);
             Handles.DrawDottedLine(pos, end, 4f);
 

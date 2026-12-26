@@ -7,11 +7,11 @@ namespace OpenIK
     {
         private const int MaxIterations = 8;
 
-        internal static Quaternion FitRotation(Vector3[] rest, Vector3[] goals, float[] weights, int count, Quaternion start)
+        internal static Quaternion FitRotation(Vector3[] reference, Vector3[] goals, float[] weights, int count, Quaternion start)
         {
             double3x3 covariance = double3x3.zero;
             for (int i = 0; i < count; i++)
-                covariance += math.max(0f, weights[i]) * Outer((float3)rest[i], (float3)goals[i]);
+                covariance += math.max(0f, weights[i]) * Outer((float3)reference[i], (float3)goals[i]);
 
             return FitRotation(covariance, start);
         }
@@ -46,13 +46,13 @@ namespace OpenIK
         }
 
         // Newton's method from start, so a free twist keeps its incoming value. covariance is the
-        // weighted sum of rest * goal^T.
+        // weighted sum of reference * goal^T.
         private static Quaternion FitRotation(double3x3 covariance, Quaternion start)
         {
             quaternion rotation = math.normalize((quaternion)start);
             for (int iteration = 0; iteration < MaxIterations; iteration++)
             {
-                // The weighted sum of u * goal^T, where u is a rest offset turned by rotation.
+                // The weighted sum of u * goal^T, where u is a reference offset turned by rotation.
                 double3x3 m = math.mul(new double3x3(new float3x3(rotation)), covariance);
                 double alignment = m.c0.x + m.c1.y + m.c2.z;
                 double3 torque = new(m.c2.y - m.c1.z, m.c0.z - m.c2.x, m.c1.x - m.c0.y);

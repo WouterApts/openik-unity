@@ -49,10 +49,10 @@ namespace OpenIK.Showcase
         [SerializeField] private Transform idleTarget;
 
         [Header("Painting Settings")]
-        [Tooltip("Distance in metres the target hovers away from the canvas surface while not painting.")]
+        [Tooltip("Distance in meters the target hovers away from the canvas surface while not painting.")]
         [SerializeField] private float hoverDistance = 0.05f;
 
-        [Tooltip("Distance in metres the target sits from the canvas surface while painting.")]
+        [Tooltip("Distance in meters the target sits from the canvas surface while painting.")]
         [SerializeField] private float paintDistance = 0.005f;
 
         [Tooltip("Lerp / Slerp speed for smooth position and rotation transitions.")]

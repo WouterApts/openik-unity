@@ -29,6 +29,8 @@ namespace OpenIK.Editor.Tests
             Vector3.zero, new(0f, 0.5f, 0.05f), new(0f, 0.5f, -0.05f), new(0f, 0.5f, 0.05f), new(0f, 0.5f, -0.05f), new(0f, 0.4f, 0f)
         };
 
+        private static readonly Vector3[] SpineJoints = { new(0f, 1f, 0f), new(0f, 0.2f, 0f), new(0f, 0.25f, 0f), new(0f, 0.1f, 0f) };
+
         [Test]
         public void TwoBone() => Measure("Two Bone, 3 joints", bench =>
         {
@@ -97,6 +99,20 @@ namespace OpenIK.Editor.Tests
             }
         });
 
+        [Test]
+        public void AimIK() => Measure("Aim IK, 4 joints", bench =>
+        {
+            List<Transform> joints = bench.AddChain(SpineJoints);
+            foreach (Transform joint in joints)
+                AddBallSocket(joint, 40f, 40f, 40f);
+            Transform target = bench.AddTarget(new Vector3(0f, 1.5f, 3f), new Vector3(2.5f, 1f, 0.5f));
+            bench.AddAimSolver(joints, target);
+        });
+
+        // Includes writing the incoming pose before each step, as an Animator does.
+        [Test]
+        public void LegGrounder() => Measure("Leg Grounder, two legs", bench => bench.AddWalker());
+
         private static List<Transform> ConstrainedSixJoints(Bench bench)
         {
             List<Transform> joints = bench.AddChain(SixJoints);
@@ -135,8 +151,8 @@ namespace OpenIK.Editor.Tests
             }
 
             double perFrame = bestMilliseconds / MeasuredFrames;
-            double perStep = perFrame * 1000.0 / bench.SolverCount;
-            Debug.Log($"[OpenIK] Benchmark {name}: {perFrame:F3} ms per frame for {bench.SolverCount} solvers, {perStep:F2} us per Step.");
+            double perStep = perFrame * 1000.0 / bench.StepCount;
+            Debug.Log($"[OpenIK] Benchmark {name}: {perFrame:F3} ms per frame for {bench.StepCount} components, {perStep:F2} us per Step.");
             Assert.Pass($"{name}: {perStep:F2} us per Step");
         }
 
@@ -163,13 +179,15 @@ namespace OpenIK.Editor.Tests
             private readonly GameObject _root = new("Benchmark");
             private readonly List<OpenIKSolverBase> _solvers = new();
             private readonly List<MovingTarget> _targets = new();
+            private readonly List<Walker> _walkers = new();
             private Transform _rig;
 
-            public int SolverCount => _solvers.Count;
+            // Solvers or walkers stepped per frame. A walker's leg solvers belong to its Leg Grounder.
+            public int StepCount => _solvers.Count + _walkers.Count;
 
             public void BeginRig(Vector3 position)
             {
-                _rig = new GameObject($"Rig {_solvers.Count}").transform;
+                _rig = new GameObject($"Rig {StepCount}").transform;
                 _rig.SetParent(_root.transform, false);
                 _rig.localPosition = position;
                 _rig.localRotation = Quaternion.Euler(10f, 25f, -5f);
@@ -208,6 +226,52 @@ namespace OpenIK.Editor.Tests
                 return solver;
             }
 
+            public void AddAimSolver(List<Transform> joints, Transform target)
+            {
+                var solver = _rig.gameObject.AddComponent<AimIKSolver>();
+                solver.Target = target;
+                solver.AimTransform = joints[joints.Count - 1];
+                solver.MaxAimAngle = 80f;
+                solver.SetChain(joints);
+                Configure(solver);
+            }
+
+            // A character on flat ground with a step under its right foot.
+            public void AddWalker()
+            {
+                _rig.localRotation = Quaternion.identity;
+                AddBox(new Vector3(0f, -0.5f, 0f));
+                AddBox(new Vector3(0.6f, -0.35f, 0f));
+
+                Transform hips = AddChain(new[] { new Vector3(0f, 0.93f, 0f) })[0];
+                var grounder = _rig.gameObject.AddComponent<LegGrounder>();
+                grounder.Root = _rig;
+                grounder.Hips = hips;
+                var legs = new List<Transform>[2];
+                for (int i = 0; i < legs.Length; i++)
+                {
+                    float side = i == 0 ? -0.12f : 0.12f;
+                    legs[i] = AddChain(new[] { new Vector3(side, 0f, 0f), new Vector3(0f, -0.42f, 0.03f),
+                        new Vector3(0f, -0.43f, -0.03f), new Vector3(0f, -0.05f, 0.12f) }, hips);
+                    var solver = new GameObject("Leg IK").AddComponent<TwoBoneIKSolver>();
+                    solver.transform.SetParent(_rig, false);
+                    Transform target = new GameObject("Target").transform;
+                    target.SetParent(solver.transform, false);
+                    solver.Target = target;
+                    SetField(solver, "chainJoints", legs[i].GetRange(0, 3));
+                    grounder.AddLeg(solver, legs[i][3]);
+                }
+                _walkers.Add(new Walker(grounder, legs, _walkers.Count * 0.37f));
+            }
+
+            private void AddBox(Vector3 center)
+            {
+                Transform box = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+                box.SetParent(_rig, false);
+                box.localPosition = center;
+                Physics.SyncTransforms();
+            }
+
             public void Configure(OpenIKSolverBase solver)
             {
                 solver.UpdateMode = UpdateMode.Manual;
@@ -231,11 +295,43 @@ namespace OpenIK.Editor.Tests
                     target.Move(t);
                 foreach (OpenIKSolverBase solver in _solvers)
                     solver.Step(DeltaTime);
+                foreach (Walker walker in _walkers)
+                    walker.Step(t);
             }
 
             public void Dispose()
             {
                 Object.DestroyImmediate(_root);
+            }
+        }
+
+        // A Leg Grounder whose legs swing in a simple walk.
+        private readonly struct Walker
+        {
+            private readonly LegGrounder _grounder;
+            private readonly List<Transform>[] _legs;
+            private readonly float _phase;
+
+            public Walker(LegGrounder grounder, List<Transform>[] legs, float phase)
+            {
+                _grounder = grounder;
+                _legs = legs;
+                _phase = phase;
+            }
+
+            public void Step(float t)
+            {
+                for (int i = 0; i < _legs.Length; i++)
+                {
+                    float cycle = 6f * (t + _phase) + i * Mathf.PI;
+                    float thigh = -20f * Mathf.Sin(cycle);
+                    float knee = 45f * Mathf.Max(0f, Mathf.Cos(cycle));
+                    _legs[i][0].localRotation = Quaternion.Euler(thigh, 0f, 0f);
+                    _legs[i][1].localRotation = Quaternion.Euler(knee, 0f, 0f);
+                    _legs[i][2].localRotation = Quaternion.Euler(-thigh - knee, 0f, 0f);
+                    _legs[i][3].localRotation = Quaternion.identity;
+                }
+                _grounder.Step(DeltaTime);
             }
         }
 

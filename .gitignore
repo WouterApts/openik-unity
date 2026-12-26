@@ -40,6 +40,7 @@ Source~/
 .DS_Store
 Thumbs.db
 
-# Local developer documents
+# Local developer documents (Developer~ on Linux, so Unity does not import them)
 /Developer/
 /Developer.meta
+/Developer~/

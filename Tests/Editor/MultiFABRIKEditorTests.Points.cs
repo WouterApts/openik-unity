@@ -58,11 +58,11 @@ namespace OpenIK.Editor.Tests
             arm.Junction = mode;
             using var serialized = new SerializedObject(arm);
             var drawer = new MultiFABRIKJointList(serialized);
-            var tail = drawer.List.serializedProperty;
+            var tail = serialized.FindProperty("joints");
 
             // Extending the list must leave an empty slot, not silently duplicate the tip.
             Undo.IncrementCurrentGroup();
-            drawer.List.onAddCallback(drawer.List);
+            drawer.AddJoint();
             serialized.ApplyModifiedProperties();
             Assert.That(arm.Joints, Is.EqualTo(new Transform[] { _root, _hub, _tip, null }));
             Assert.That(arm.transform, Is.SameAs(_root));
@@ -82,8 +82,7 @@ namespace OpenIK.Editor.Tests
             Assert.That(arm.Joints, Is.EqualTo(new[] { _root, end, _hub, _tip }));
 
             Undo.IncrementCurrentGroup();
-            drawer.List.index = 0; // First editable row is runtime joint 1.
-            drawer.List.onRemoveCallback(drawer.List);
+            drawer.RemoveJoint(0); // First editable row is runtime joint 1.
             serialized.ApplyModifiedProperties();
             Assert.That(arm.Joints, Is.EqualTo(new[] { _root, _hub, _tip }));
             Undo.PerformUndo();
@@ -92,8 +91,7 @@ namespace OpenIK.Editor.Tests
 
             while (tail.arraySize > 0)
             {
-                drawer.List.index = 0;
-                drawer.List.onRemoveCallback(drawer.List);
+                drawer.RemoveJoint(0);
             }
             serialized.ApplyModifiedProperties();
             Assert.That(arm.Joints, Is.EqualTo(new[] { _root }));
@@ -114,7 +112,7 @@ namespace OpenIK.Editor.Tests
                 using var serialized = new SerializedObject(arm);
                 var drawer = new MultiFABRIKJointList(serialized);
                 Undo.IncrementCurrentGroup();
-                drawer.List.onAddCallback(drawer.List);
+                drawer.AddJoint();
                 serialized.ApplyModifiedProperties();
                 Assert.That(arm.Joints, Is.EqualTo(new Transform[] { start, tip, null }));
                 Assert.That(PrefabUtility.HasPrefabInstanceAnyOverrides(instance, false), Is.True);

@@ -12,7 +12,10 @@ namespace OpenIK
         MatchTarget,
 
         /// <summary>The end joint turns so its local up axis matches the target's up axis.</summary>
-        AlignUp
+        AlignUp,
+
+        /// <summary>The end joint copies the target's rotation without a captured offset, within its joint limits.</summary>
+        CopyTarget
     }
 
     /// <summary>Solves a two-bone limb, such as an arm or leg, directly with the law of cosines.</summary>
@@ -21,7 +24,7 @@ namespace OpenIK
     ///    and the end joint (wrist or ankle).
     ///
     /// 2. A pole sets which way the limb bends. Without a pole, a bent limb keeps bending the way it
-    ///    already does, and a nearly straight limb bends the way it does in the rest pose.
+    ///    already does, and a nearly straight limb bends the way it does in the reference pose.
     ///
     /// 3. Hinge constraints: A hinge on the middle joint is solved exactly within its limits, and the pole turns the whole limb around
     ///    the line from the upper joint to the target. A hinge on the upper joint is solved exactly when the middle
@@ -42,12 +45,12 @@ namespace OpenIK
         // cross product of two bones, counts as zero: the vectors are parallel.
         private const float ParallelSqr = 1e-8f;
         
-        // The rest pose's middle joint must sit at least this squared fraction of the upper bone's length
-        // off the reach line for the rest pose to have a bend side.
-        private const float MinRestBendSqr = 1e-6f;
+        // The reference pose's middle joint must sit at least this squared fraction of the upper bone's length
+        // off the reach line for the reference pose to have a bend side.
+        private const float MinReferenceBendSqr = 1e-6f;
 
         // How far the middle joint sits off the reach line, as a fraction of the upper bone's length,
-        // before the current bend fully decides the bend side. Closer to straight, the rest pose's bend
+        // before the current bend fully decides the bend side. Closer to straight, the reference pose's bend
         // side takes over, so a straight or overextended limb does not flip.
         private const float BendBlendRange = 0.15f;
 
@@ -56,9 +59,10 @@ namespace OpenIK
 
         [Space(6)]
         [Tooltip("How the end joint turns.\n" +
-                 "• None: keeps its rotation relative to the lower bone.\n" +
-                 "• Match Target: follows the target's rotation with the captured offset.\n" +
-                 "• Align Up: aligns the end joint's local up axis with the target's up axis.")]
+                 "• None: keeps its rotation relative to the middle joint.\n" +
+                 "• Match Target: follows the target's rotation, keeping the offset it had at initialization.\n" +
+                 "• Align Up: aligns the end joint's local up axis with the target's up axis.\n" +
+                 "• Copy Target: copies the target's rotation with no offset.")]
         [SerializeField] private TwoBoneEndRotation endRotation = TwoBoneEndRotation.None;
 
         [Tooltip("Eases the last part of the reach so the limb straightens smoothly instead of snapping. The easing starts this " +
@@ -70,7 +74,7 @@ namespace OpenIK
         // The end joint's rotation relative to the target, captured at initialization.
         private Quaternion _endRotationOffset = Quaternion.identity;
 
-        // The rest pose's bend direction in the upper joint's frame; zero for a straight rest pose.
+        // The reference pose's bend direction in the upper joint's frame. Zero for a straight reference pose.
         private Vector3 _bendLocal;
 
         /// <summary>How the end joint turns.</summary>
@@ -112,21 +116,21 @@ namespace OpenIK
         {
             Quaternion endJointRotation = Chain.Joints[2].Transform.rotation;
             _endRotationOffset = Quaternion.Inverse(Target.rotation) * endJointRotation;
-            _bendLocal = GetRestBendLocal();
+            _bendLocal = GetReferenceBendLocal();
         }
 
-        // The rest pose's bend direction in the upper joint's frame. It counts only when the middle
-        // joint visibly leaves the reach line; a straight rest pose gives zero.
-        private Vector3 GetRestBendLocal()
+        // The reference pose's bend direction in the upper joint's frame. Zero when the middle joint is on or
+        // almost on the reach line, because a straight pose has no bend side.
+        private Vector3 GetReferenceBendLocal()
         {
             SolverJoint[] joints = Chain.Joints;
-            Vector3 middle = joints[1].RestLocalOffset;
-            Vector3 end = middle + joints[1].RestLocalRotation * joints[2].RestLocalOffset;
+            Vector3 middle = joints[1].ReferenceLocalOffset;
+            Vector3 end = middle + joints[1].ReferenceLocalRotation * joints[2].ReferenceLocalOffset;
             if (end.sqrMagnitude < MinLengthSqr)
                 return Vector3.zero;
 
-            Vector3 restBend = Vector3.ProjectOnPlane(middle, end.normalized);
-            return restBend.sqrMagnitude > MinRestBendSqr * middle.sqrMagnitude ? restBend.normalized : Vector3.zero;
+            Vector3 referenceBend = Vector3.ProjectOnPlane(middle, end.normalized);
+            return referenceBend.sqrMagnitude > MinReferenceBendSqr * middle.sqrMagnitude ? referenceBend.normalized : Vector3.zero;
         }
 
         protected override SolveResult SolveChain(in IKGoal goal)
@@ -139,7 +143,12 @@ namespace OpenIK
             Vector3 toTarget = goal.Position - root;
             float distance = toTarget.magnitude;
             if (distance * distance < MinLengthSqr || upperLength * lowerLength <= 0f)
+            {
+                // Copy Target still works when the position cannot be solved.
+                if (endRotation == TwoBoneEndRotation.CopyTarget)
+                    TurnEnd(goal);
                 return new SolveResult(1, Vector3.Distance(joints[2].SolverPosition, goal.Position));
+            }
 
             Vector3 reachDirection = toTarget / distance;
             float maxReach = upperLength + lowerLength;
@@ -191,6 +200,7 @@ namespace OpenIK
             {
                 TwoBoneEndRotation.MatchTarget => Quaternion.Angle(endJointRotation, target.rotation * _endRotationOffset),
                 TwoBoneEndRotation.AlignUp => Vector3.Angle(endJointRotation * Vector3.up, target.up),
+                TwoBoneEndRotation.CopyTarget => Quaternion.Angle(endJointRotation, target.rotation),
                 _ => float.NaN
             };
         }
@@ -212,8 +222,8 @@ namespace OpenIK
 
         // The side the middle joint bends toward, perpendicular to the reach line. A pole on the middle
         // joint decides it. Without one, a clearly bent limb keeps its current bend side. Near straight
-        // that bend is too small to trust and flips when the limb overextends, so the rest pose's bend
-        // side, carried by the upper joint, takes over. With no rest bend, the limb uses the middle
+        // that bend is too small to trust and flips when the limb overextends, so the reference pose's bend
+        // side, carried by the upper joint, takes over. With no reference bend, the limb uses the middle
         // hinge's bending side, then any perpendicular direction.
         private Vector3 GetBendDirection(Vector3 root, Vector3 reachDirection, float upperLength)
         {
@@ -287,8 +297,8 @@ namespace OpenIK
         {
             SolverJoint[] joints = Chain.Joints;
 
-            // The middle joint's rotation at hinge angle 0 is its rest rotation under the current upper joint.
-            Quaternion zeroRotation = joints[0].SolverRotation * joints[1].RestLocalRotation;
+            // The middle joint's rotation at hinge angle 0 is its reference rotation under the current upper joint.
+            Quaternion zeroRotation = joints[0].SolverRotation * joints[1].ReferenceLocalRotation;
             Vector3 axis = zeroRotation * hinge.HingeAxis;
 
             // The upper bone, and the lower bone as it would point at hinge angle 0.
@@ -301,8 +311,8 @@ namespace OpenIK
                 return false;
             }
 
-            // The two angles bend to either side of straight. Like the bend plane solve, keep the rest
-            // pose's side, or the current side when the rest pose is straight, so the limb does not flip.
+            // The two angles bend to either side of straight. Like the bend plane solve, keep the reference
+            // pose's side, or the current side when the reference pose is straight, so the limb does not flip.
             float sideAngle;
             if (_bendLocal.sqrMagnitude > 0f)
             {
@@ -339,8 +349,8 @@ namespace OpenIK
         {
             SolverJoint[] joints = Chain.Joints;
 
-            // The upper joint's rotation at hinge angle 0 is its rest rotation under the root's parent.
-            Quaternion zeroRotation = Chain.RootParentRotation * joints[0].RestLocalRotation;
+            // The upper joint's rotation at hinge angle 0 is its reference rotation under the root's parent.
+            Quaternion zeroRotation = Chain.RootParentRotation * joints[0].ReferenceLocalRotation;
             Vector3 axis = zeroRotation * hinge.HingeAxis;
 
             // The upper bone as it would point at hinge angle 0, and the lower bone's length.
@@ -456,6 +466,9 @@ namespace OpenIK
             Quaternion desired;
             switch (endRotation)
             {
+                case TwoBoneEndRotation.CopyTarget:
+                    desired = goal.Rotation;
+                    break;
                 case TwoBoneEndRotation.MatchTarget:
                     desired = goal.Rotation * _endRotationOffset;
                     break;

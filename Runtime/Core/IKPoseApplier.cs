@@ -12,7 +12,7 @@ namespace OpenIK
     /// </remarks>
     public readonly struct IKApplicationStatus
     {
-        /// <summary>True when the latest solve was written to the transforms.</summary>
+        /// <summary>True when application wrote an IK pose to the transforms.</summary>
         public bool Applied { get; }
 
         /// <summary>True when at least one joint used its speed limit during application.</summary>
@@ -34,20 +34,23 @@ namespace OpenIK
         public bool AnyJointStartedOutsideLimits { get; }
 
         /// <summary>
-        /// True when the transforms now hold the solved pose. This is not arrival at the target:
-        /// an unreachable target produces a settled arm with a nonzero <see cref="PositionError"/>.
+        /// True when the joints reached the solved pose at full weight, so no speed limit or blocked joint
+        /// held them back. The target itself can still be out of reach.
         /// </summary>
-        public bool ReachedSolution => Applied && !AnyJointLimited && !AnyJointBlocked;
+        public bool ReachedSolution => Applied && Weight >= 1f && !AnyJointLimited && !AnyJointBlocked;
+
+        /// <summary>IK influence used for this application. Zero when nothing was applied.</summary>
+        public float Weight { get; }
 
         /// <summary>
-        /// Distance in metres from the actual end effector to the target after application.
-        /// NaN when nothing was applied.
+        /// Distance in meters from the actual end effector to the target after application.
+        /// NaN when nothing was applied, or when the solver does not solve for position, such as Aim IK.
         /// </summary>
         public float PositionError { get; }
 
         /// <summary>
-        /// Angle in degrees between the actual end orientation and the target's, for solvers with an
-        /// orientation objective. NaN otherwise.
+        /// Angle in degrees between the actual end orientation and the target's, for solvers that solve for
+        /// orientation. For Aim IK, this is the angle between the aim and the target. NaN otherwise.
         /// </summary>
         public float OrientationError { get; }
 
@@ -62,7 +65,8 @@ namespace OpenIK
             anyJointBlocked: false,
             anyJointStartedOutsideLimits: false,
             positionError: float.NaN,
-            orientationError: float.NaN);
+            orientationError: float.NaN,
+            weight: 0f);
 
         internal IKApplicationStatus(
             bool applied,
@@ -71,7 +75,8 @@ namespace OpenIK
             bool anyJointBlocked,
             bool anyJointStartedOutsideLimits,
             float positionError,
-            float orientationError)
+            float orientationError,
+            float weight = 1f)
         {
             Applied = applied;
             UsedSpeedLimits = usedSpeedLimits;
@@ -80,6 +85,7 @@ namespace OpenIK
             AnyJointStartedOutsideLimits = anyJointStartedOutsideLimits;
             PositionError = positionError;
             OrientationError = orientationError;
+            Weight = weight;
         }
 
         internal IKApplicationStatus WithTargetErrors(float positionError, float orientationError)
@@ -91,20 +97,19 @@ namespace OpenIK
                 anyJointBlocked: AnyJointBlocked,
                 anyJointStartedOutsideLimits: AnyJointStartedOutsideLimits,
                 positionError: positionError,
-                orientationError: orientationError);
+                orientationError: orientationError,
+                weight: Weight);
         }
     }
 
-    /// <summary>
-    /// Writes a solver's desired pose to the chain's transforms, moving speed-limited joints toward it
-    /// using the configured maximum speed multiplied by the step's delta time.
-    /// </summary>
+    /// <summary>Applies a solver's pose with joint speed limits and a blend with the incoming pose.</summary>
     /// <remarks>
-    /// Without speed limits this is the same as <see cref="IKSolverOutput.ApplyTo"/>. With them, each
+    /// At full weight without speed limits, this is the same as <see cref="IKSolverOutput.ApplyTo"/>. With speed limits, each
     /// limited joint turns or slides toward its solved pose by at most its speed times deltaTime.
     /// Movement is measured relative to the joint's IK parent, so a joint carried along by its parent
     /// spends none of its own budget. Joints are placed from root to tip on the parent's actual new pose.
-    /// The current pose is read from the transforms on every call; nothing is stored between calls.
+    /// Weight blends the result with the incoming pose after speed limits. A partial weight can leave
+    /// the blended pose outside joint limits. Each call reads the incoming pose from the transforms.
     /// </remarks>
     public sealed class IKPoseApplier
     {
@@ -138,21 +143,27 @@ namespace OpenIK
             return false;
         }
 
-        /// <summary>
-        /// Applies <paramref name="output"/> to its source transforms, honoring the speed limits bound to the chain
-        /// </summary>
+        /// <summary>Applies a pose to its source transforms with speed limits, then blends by weight.</summary>
         /// <param name="output">The desired pose. Must have been populated from <paramref name="chain"/>.</param>
-        /// <param name="chain">The chain whose relationships, rest frames, and runtime constraints drive application.</param>
+        /// <param name="chain">The chain whose relationships, reference frames, and runtime constraints drive application.</param>
         /// <param name="deltaTime">
         /// Elapsed time for the speed budget. Zero, negative, or NaN gives a zero budget, meaning limited joints
-        /// do not move, except that hinge off-axis rotation and slider sideways offset are still correcly removed.
+        /// do not move, except for hinge off-axis rotation and slider sideways offset corrections before blending.
         /// </param>
         /// <param name="synchronizeJoints">
         /// When a limited joint cannot reach its solved pose within its budget, slow every limited joint
         /// by the same factor so they all arrive together. No joint ever exceeds its own speed.
         /// </param>
-        /// <returns>The joint-level application status. Target errors are left NaN for the caller to fill in.</returns>
-        public IKApplicationStatus Apply(IKSolverOutput output, SolverChain chain, float deltaTime, bool synchronizeJoints = false)
+        /// <param name="weight">IK influence from zero to one, applied after speed limits. Zero writes nothing.</param>
+        /// <returns>The application status. Target errors are left NaN for the caller to fill in.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when output or chain is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when output and chain have different joint counts.</exception>
+        public IKApplicationStatus Apply(IKSolverOutput output, SolverChain chain, float deltaTime, bool synchronizeJoints = false, float weight = 1f)
+        {
+            return Apply(output, chain, deltaTime, synchronizeJoints, weight, false);
+        }
+
+        internal IKApplicationStatus Apply(IKSolverOutput output, SolverChain chain, float deltaTime, bool synchronizeJoints, float weight, bool ignoreSpeedLimits)
         {
             if (output == null) throw new ArgumentNullException(nameof(output));
             if (chain == null) throw new ArgumentNullException(nameof(chain));
@@ -162,13 +173,18 @@ namespace OpenIK
                     nameof(output));
 
             int count = chain.Count;
-            if (count == 0)
+            if (count == 0 || !(weight > 0f))
                 return IKApplicationStatus.NotApplied;
 
+            weight = Mathf.Min(weight, 1f);
             EnsureCapacity(count);
-            WarnAboutUnsupportedLimits(chain);
+            if (!ignoreSpeedLimits)
+            {
+                WarnAboutUnsupportedLimits(chain);
+            }
 
-            if (!HasActiveSpeedLimits(chain))
+            bool usesSpeedLimits = !ignoreSpeedLimits && HasActiveSpeedLimits(chain);
+            if (!usesSpeedLimits && weight >= 1f)
             {
                 output.ApplyToSourceTransforms();
                 return new IKApplicationStatus(
@@ -195,6 +211,14 @@ namespace OpenIK
             bool anyLimited = false;
             bool anyBlocked = false;
             bool anyOutside = false;
+
+            if (!usesSpeedLimits)
+            {
+                BuildUnrestrictedPose(output, chain, rootParentRotation);
+                BlendPose(output, chain, rootParentRotation, weight);
+                WritePose(output, joints);
+                return new IKApplicationStatus(true, false, false, false, false, float.NaN, float.NaN, weight);
+            }
 
             // Pass 1: joint coordinates and remaining travel of every limited joint. These depend only on
             // the actual and desired poses, not on the poses applied this step.
@@ -305,20 +329,11 @@ namespace OpenIK
                 }
             }
 
-            // Write in the same order as IKSolverOutput.ApplyTo.
-            joints[0].Transform.position = _appliedPositions[0];
-
-            for (int i = 0; i < count; i++)
+            if (weight < 1f)
             {
-                if (output.WritesRotation[i])
-                    joints[i].Transform.rotation = _appliedRotations[i];
+                BlendPose(output, chain, rootParentRotation, weight);
             }
-
-            for (int i = 1; i < count; i++)
-            {
-                if (output.RequiresExplicitPosition[i])
-                    joints[i].Transform.position = _appliedPositions[i];
-            }
+            WritePose(output, joints);
 
             return new IKApplicationStatus(
                 applied: true,
@@ -327,7 +342,100 @@ namespace OpenIK
                 anyJointBlocked: anyBlocked,
                 anyJointStartedOutsideLimits: anyOutside,
                 positionError: float.NaN,
-                orientationError: float.NaN);
+                orientationError: float.NaN,
+                weight: weight);
+        }
+
+        private void BuildUnrestrictedPose(IKSolverOutput output, SolverChain chain, Quaternion rootParentRotation)
+        {
+            for (int i = 0; i < chain.Count; i++)
+            {
+                int parent = chain.Joints[i].ParentIndex;
+                Quaternion actualParent = parent >= 0 ? _actualRotations[parent] : rootParentRotation;
+                Quaternion appliedParent = parent >= 0 ? _appliedRotations[parent] : rootParentRotation;
+                if (output.WritesRotation[i])
+                {
+                    _appliedRotations[i] = output.WorldRotations[i];
+                }
+                else
+                {
+                    _appliedRotations[i] = appliedParent * (Quaternion.Inverse(actualParent) * _actualRotations[i]);
+                }
+
+                if (parent < 0 || output.RequiresExplicitPosition[i])
+                {
+                    _appliedPositions[i] = output.WorldPositions[i];
+                }
+                else
+                {
+                    Vector3 offset = Quaternion.Inverse(actualParent) * (_actualPositions[i] - _actualPositions[parent]);
+                    _appliedPositions[i] = _appliedPositions[parent] + appliedParent * offset;
+                }
+            }
+        }
+
+        private void BlendPose(IKSolverOutput output, SolverChain chain, Quaternion rootParentRotation, float weight)
+        {
+            // Convert to IK-parent space from leaves to root, before overwriting each parent's pose.
+            for (int i = chain.Count - 1; i >= 0; i--)
+            {
+                int parent = chain.Joints[i].ParentIndex;
+                Quaternion actualParent = parent >= 0 ? _actualRotations[parent] : rootParentRotation;
+                Quaternion appliedParent = parent >= 0 ? _appliedRotations[parent] : rootParentRotation;
+                Quaternion incomingRotation = Quaternion.Inverse(actualParent) * _actualRotations[i];
+                Quaternion ikRotation = Quaternion.Inverse(appliedParent) * _appliedRotations[i];
+                _appliedRotations[i] = Quaternion.Slerp(incomingRotation, ikRotation, weight);
+
+                if (parent < 0)
+                {
+                    _appliedPositions[i] = Vector3.Lerp(_actualPositions[i], _appliedPositions[i], weight);
+                }
+                else
+                {
+                    Vector3 incomingOffset = Quaternion.Inverse(actualParent) * (_actualPositions[i] - _actualPositions[parent]);
+                    if (output.RequiresExplicitPosition[i])
+                    {
+                        Vector3 ikOffset = Quaternion.Inverse(appliedParent) * (_appliedPositions[i] - _appliedPositions[parent]);
+                        _appliedPositions[i] = Vector3.Lerp(incomingOffset, ikOffset, weight);
+                    }
+                    else
+                    {
+                        _appliedPositions[i] = incomingOffset;
+                    }
+                }
+            }
+
+            // Rebuild world poses with the blended parents. Rigid segments keep their length.
+            for (int i = 0; i < chain.Count; i++)
+            {
+                int parent = chain.Joints[i].ParentIndex;
+                Quaternion parentRotation = parent >= 0 ? _appliedRotations[parent] : rootParentRotation;
+                _appliedRotations[i] = parentRotation * _appliedRotations[i];
+                if (parent >= 0)
+                {
+                    _appliedPositions[i] = _appliedPositions[parent] + parentRotation * _appliedPositions[i];
+                }
+            }
+        }
+
+        private void WritePose(IKSolverOutput output, SolverJoint[] joints)
+        {
+            // Keep the same write order as IKSolverOutput.ApplyTo.
+            joints[0].Transform.position = _appliedPositions[0];
+            for (int i = 0; i < joints.Length; i++)
+            {
+                if (output.WritesRotation[i])
+                {
+                    joints[i].Transform.rotation = _appliedRotations[i];
+                }
+            }
+            for (int i = 1; i < joints.Length; i++)
+            {
+                if (output.RequiresExplicitPosition[i])
+                {
+                    joints[i].Transform.position = _appliedPositions[i];
+                }
+            }
         }
 
         /// Fraction of the remaining travel that fits in the budget, at most 1.

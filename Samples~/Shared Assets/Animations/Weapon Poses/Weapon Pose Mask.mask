@@ -1,0 +1,142 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!319 &31900000
+AvatarMask:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Weapon Pose Mask
+  m_Mask: 00000000000000000000000000000000000000000100000001000000010000000100000000000000000000000000000000000000
+  m_Elements:
+  - m_Path: 
+    m_Weight: 0
+  - m_Path: RobotChest
+    m_Weight: 0
+  - m_Path: RobotChestEngraved
+    m_Weight: 0
+  - m_Path: RobotMesh
+    m_Weight: 0
+  - m_Path: RobotRig
+    m_Weight: 0
+  - m_Path: RobotRig/Root
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/Neck
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/Neck/UpperNeck
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/Neck/UpperNeck/Head
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/Neck/UpperNeck/Head/Face reference
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Index.01.Proximal.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Index.01.Proximal.L/Finger.Index.02.Middle.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Index.01.Proximal.L/Finger.Index.02.Middle.L/Finger.Index.03.Tip.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Little.01.Proximal.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Little.01.Proximal.L/Finger.Little.02.Middle.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Little.01.Proximal.L/Finger.Little.02.Middle.L/Finger.Little.03.Tip.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Middle.01.Proximal.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Middle.01.Proximal.L/Finger.Middle.02.Middle.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Middle.01.Proximal.L/Finger.Middle.02.Middle.L/Finger.Middle.03.Tip.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Ring.01.Proximal.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Ring.01.Proximal.L/Finger.Ring.02.Middle.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Ring.01.Proximal.L/Finger.Ring.02.Middle.L/Finger.Ring.03.Tip.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Thumb.01.Base.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Thumb.01.Base.L/Finger.Thumb.02.Proximal.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.L/Forearm.L/Hand.L/Finger.Thumb.01.Base.L/Finger.Thumb.02.Proximal.L/Finger.Thumb.03.Tip.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Index.01.Proximal.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Index.01.Proximal.R/Finger.Index.02.Middle.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Index.01.Proximal.R/Finger.Index.02.Middle.R/Finger.Index.03.Tip.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Little.01.Proximal.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Little.01.Proximal.R/Finger.Little.02.Middle.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Little.01.Proximal.R/Finger.Little.02.Middle.R/Finger.Little.03.Tip.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Middle.01.Proximal.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Middle.01.Proximal.R/Finger.Middle.02.Middle.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Middle.01.Proximal.R/Finger.Middle.02.Middle.R/Finger.Middle.03.Tip.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Ring.01.Proximal.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Ring.01.Proximal.R/Finger.Ring.02.Middle.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Ring.01.Proximal.R/Finger.Ring.02.Middle.R/Finger.Ring.03.Tip.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Thumb.01.Base.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Thumb.01.Base.R/Finger.Thumb.02.Proximal.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/UpperArm.R/Forearm.R/Hand.R/Finger.Thumb.01.Base.R/Finger.Thumb.02.Proximal.R/Finger.Thumb.03.Tip.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/Weapon aim pivot
+    m_Weight: 1
+  - m_Path: RobotRig/Root/Hips/Chest/Weapon aim pivot/HK MP5SD
+    m_Weight: 1
+  - m_Path: RobotRig/Root/Hips/Chest/Weapon aim pivot/HK MP5SD/Shoulder Pad
+    m_Weight: 1
+  - m_Path: RobotRig/Root/Hips/Chest/Weapon aim pivot/HK MP5SD/Right grip target
+    m_Weight: 1
+  - m_Path: RobotRig/Root/Hips/Chest/Weapon aim pivot/HK MP5SD/Left support target
+    m_Weight: 1
+  - m_Path: RobotRig/Root/Hips/Chest/Weapon aim pivot/HK MP5SD/Muzzle reference
+    m_Weight: 1
+  - m_Path: RobotRig/Root/Hips/Chest/Weapon aim pivot/HK MP5SD/Muzzle reference/Muzzle
+      flash
+    m_Weight: 1
+  - m_Path: RobotRig/Root/Hips/Chest/MP5 right elbow pole
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Chest/MP5 left elbow pole
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Thigh.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Thigh.L/Shin.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Thigh.L/Shin.L/Foot.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Thigh.L/Shin.L/Foot.L/Toes.L
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Thigh.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Thigh.R/Shin.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Thigh.R/Shin.R/Foot.R
+    m_Weight: 0
+  - m_Path: RobotRig/Root/Hips/Thigh.R/Shin.R/Foot.R/Toes.R
+    m_Weight: 0

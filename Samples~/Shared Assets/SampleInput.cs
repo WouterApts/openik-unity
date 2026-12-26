@@ -9,7 +9,7 @@ namespace OpenIK.Showcase
         {
             public Vector2 Move, Pointer, Look;
             public float Scroll;
-            public bool LeftHeld, LeftPressed, RightHeld, RunHeld, PortraitPressed, CancelPressed, ClearPressed;
+            public bool LeftHeld, LeftPressed, RightHeld, RunHeld, PortraitPressed, CancelPressed, ClearPressed, EquipPressed;
         }
 
         public interface IBackend
@@ -64,6 +64,7 @@ namespace OpenIK.Showcase
         {
             switch (key)
             {
+                case KeyCode.E: return Current.EquipPressed;
                 case KeyCode.P: return Current.PortraitPressed;
                 case KeyCode.Escape: return Current.CancelPressed;
                 case KeyCode.R: return Current.ClearPressed;
@@ -110,6 +111,7 @@ namespace OpenIK.Showcase
                     LeftHeld = Input.GetMouseButton(0), LeftPressed = Input.GetMouseButtonDown(0),
                     RightHeld = Input.GetMouseButton(1),
                     RunHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift),
+                    EquipPressed = Input.GetKeyDown(KeyCode.E),
                     PortraitPressed = Input.GetKeyDown(KeyCode.P),
                     CancelPressed = Input.GetKeyDown(KeyCode.Escape), ClearPressed = Input.GetKeyDown(KeyCode.R)
                 };

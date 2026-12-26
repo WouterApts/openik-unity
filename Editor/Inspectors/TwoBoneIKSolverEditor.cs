@@ -1,5 +1,7 @@
 ﻿using UnityEditor;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace OpenIK.Editor
 {
@@ -7,107 +9,215 @@ namespace OpenIK.Editor
     [CustomEditor(typeof(TwoBoneIKSolver))]
     public class TwoBoneIKSolverEditor : OpenIKSolverEditor
     {
-        private PoleListDrawer _poleDrawer;
+        private static readonly string[] JointLabels = { "Root", "Middle", "End" };
 
-        protected override void DrawChainSection()
+        private readonly ObjectField[] _jointFields = new ObjectField[3];
+        private readonly bool[] _jointBound = new bool[3];
+        private SerializedProperty _joints;
+        private SerializedProperty _poles;
+        private ObjectField _poleTarget;
+        private Button _create;
+        private Slider _weight;
+        private bool _poleBound;
+
+        private TwoBoneIKSolver Solver => (TwoBoneIKSolver)target;
+
+        // The joint and pole rows skip PropertyField, which would show each field's [Tooltip]. A row for a
+        // missing array element creates the element when you assign it.
+        protected override VisualElement CreateChainSection()
         {
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("target"));
+            _joints = serializedObject.FindProperty("chainJoints");
+            _poles = serializedObject.FindProperty("poles");
+            var section = new VisualElement();
+            section.Add(new PropertyField(serializedObject.FindProperty("target")));
 
-            SerializedProperty joints = serializedObject.FindProperty("chainJoints");
-            EditorGUILayout.LabelField("Joints");
-            using (new EditorGUI.IndentLevelScope())
+            var jointsLabel = new Label("Joints");
+            jointsLabel.AddToClassList("openik-label-row");
+            section.Add(jointsLabel);
+            for (int i = 0; i < JointLabels.Length; i++)
             {
-                DrawJoint(joints, 0, "Root");
-                DrawJoint(joints, 1, "Middle");
-                DrawJoint(joints, 2, "End");
+                int index = i;
+                ObjectField field = CreateTransformField(JointLabels[i]);
+                field.AddToClassList(OpenIKEditorUI.IndentClass);
+                field.RegisterValueChangedCallback(change => OnJointChanged(index, change.newValue as Transform));
+                _jointFields[i] = field;
+                section.Add(field);
             }
 
-            SerializedProperty poles = serializedObject.FindProperty("poles");
-            Transform middle = joints.arraySize > 1
-                ? joints.GetArrayElementAtIndex(1).objectReferenceValue as Transform
-                : null;
-            DrawPole(poles, middle);
+            var poleRow = new VisualElement();
+            poleRow.AddToClassList(OpenIKEditorUI.RowClass);
+            _poleTarget = CreateTransformField("Pole Target");
+            _poleTarget.AddToClassList(OpenIKEditorUI.RowFieldClass);
+            _poleTarget.RegisterValueChangedCallback(change => OnPoleTargetChanged(change.newValue as Transform));
+            poleRow.Add(_poleTarget);
+            _create = new Button(OnCreateClicked);
+            _create.text = "Create";
+            _create.tooltip = "Create a target on the side the limb bends toward.";
+            _create.AddToClassList("openik-create-button");
+            poleRow.Add(_create);
+            section.Add(poleRow);
+
+            _weight = OpenIKEditorUI.Aligned(new Slider("Weight", 0f, 1f));
+            _weight.showInputField = true;
+            _weight.value = 1f;
+            _weight.AddToClassList(OpenIKEditorUI.IndentClass);
+            _weight.RegisterValueChangedCallback(change => OnWeightChanged(change.newValue));
+            section.Add(_weight);
+
+            OpenIKEditorUI.Track(section, serializedObject, Refresh);
+            Refresh();
+            return section;
         }
 
-        private static void DrawJoint(SerializedProperty joints, int index, string label)
+        private static ObjectField CreateTransformField(string label)
         {
-            var content = new GUIContent(label, joints.tooltip);
-            if (index < joints.arraySize)
+            var field = new ObjectField(label);
+            field.objectType = typeof(Transform);
+            field.allowSceneObjects = true;
+            return OpenIKEditorUI.Aligned(field);
+        }
+
+        private Transform Middle
+        {
+            get
             {
-                EditorGUILayout.PropertyField(joints.GetArrayElementAtIndex(index), content);
-                return;
+                if (_joints.arraySize > 1)
+                {
+                    return _joints.GetArrayElementAtIndex(1).objectReferenceValue as Transform;
+                }
+                return null;
+            }
+        }
+
+        private SerializedProperty Pole
+        {
+            get
+            {
+                if (_poles.arraySize > 0)
+                {
+                    return _poles.GetArrayElementAtIndex(0);
+                }
+                return null;
+            }
+        }
+
+        private void Refresh()
+        {
+            for (int i = 0; i < _jointFields.Length; i++)
+            {
+                bool exists = i < _joints.arraySize;
+                if (exists && !_jointBound[i])
+                {
+                    _jointFields[i].BindProperty(_joints.GetArrayElementAtIndex(i));
+                }
+                else if (!exists && _jointBound[i])
+                {
+                    _jointFields[i].Unbind();
+                    _jointFields[i].SetValueWithoutNotify(null);
+                }
+                _jointBound[i] = exists;
             }
 
-            EditorGUI.BeginChangeCheck();
-            var joint = EditorGUILayout.ObjectField(content, null, typeof(Transform), true);
-            if (!EditorGUI.EndChangeCheck())
-                return;
-
-            int previousSize = joints.arraySize;
-            joints.arraySize = 3;
-            for (int i = previousSize; i < joints.arraySize; i++)
-                joints.GetArrayElementAtIndex(i).objectReferenceValue = null;
-            joints.GetArrayElementAtIndex(index).objectReferenceValue = joint;
-        }
-
-        private void DrawPole(SerializedProperty poles, Transform middle)
-        {
-            SerializedProperty pole = poles.arraySize > 0 ? poles.GetArrayElementAtIndex(0) : null;
-            SerializedProperty poleTarget = pole?.FindPropertyRelative("target");
-            SerializedProperty weight = pole?.FindPropertyRelative("weight");
+            Transform middle = Middle;
+            SerializedProperty pole = Pole;
             if (pole != null)
             {
                 SerializedProperty bendJoint = pole.FindPropertyRelative("bendJoint");
                 if (bendJoint.objectReferenceValue != middle)
-                    bendJoint.objectReferenceValue = middle;
-            }
-
-            var targetLabel = new GUIContent("Pole Target",
-                "The middle joint bends toward this transform. Leave empty to keep the limb's current bend direction.");
-            var weightLabel = new GUIContent("Weight", "How far the middle joint turns toward the pole. Zero turns the pole off.");
-            Object newTarget = null;
-            float newWeight = 1f;
-            EditorGUI.BeginChangeCheck();
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                if (poleTarget != null)
-                    EditorGUILayout.PropertyField(poleTarget, targetLabel);
-                else
-                    newTarget = EditorGUILayout.ObjectField(targetLabel, null, typeof(Transform), true);
-
-                if (poleTarget == null || poleTarget.objectReferenceValue == null)
                 {
-                    using (new EditorGUI.DisabledScope(middle == null))
-                    {
-                        if (GUILayout.Button(new GUIContent("Create", "Create a target on the side the limb bends toward."), GUILayout.Width(56f)))
-                        {
-                            serializedObject.ApplyModifiedProperties();
-                            _poleDrawer ??= new PoleListDrawer(serializedObject, poles);
-                            newTarget = _poleDrawer.CreatePoleTarget(middle);
-                            if (poleTarget != null)
-                                poleTarget.objectReferenceValue = newTarget;
-                            GUI.changed = true;
-                        }
-                    }
+                    bendJoint.objectReferenceValue = middle;
+                    serializedObject.ApplyModifiedProperties();
                 }
             }
 
-            using (new EditorGUI.IndentLevelScope())
+            bool hasPole = pole != null;
+            if (hasPole && !_poleBound)
             {
-                if (weight != null)
-                    EditorGUILayout.PropertyField(weight, weightLabel);
-                else
-                    newWeight = EditorGUILayout.Slider(weightLabel, newWeight, 0f, 1f);
+                _poleTarget.BindProperty(pole.FindPropertyRelative("target"));
+                _weight.BindProperty(pole.FindPropertyRelative("weight"));
+            }
+            else if (!hasPole && _poleBound)
+            {
+                _poleTarget.Unbind();
+                _weight.Unbind();
+                _poleTarget.SetValueWithoutNotify(null);
+                _weight.SetValueWithoutNotify(1f);
+            }
+            _poleBound = hasPole;
+
+            bool hasTarget = hasPole && pole.FindPropertyRelative("target").objectReferenceValue != null;
+            OpenIKEditorUI.SetVisible(_create, !hasTarget);
+            _create.SetEnabled(middle != null);
+        }
+
+        private void OnJointChanged(int index, Transform joint)
+        {
+            // A row for an existing element is bound, and the binding stores the change.
+            if (index < _joints.arraySize)
+            {
+                return;
             }
 
-            if (EditorGUI.EndChangeCheck() && pole == null)
+            int previousSize = _joints.arraySize;
+            _joints.arraySize = 3;
+            for (int i = previousSize; i < _joints.arraySize; i++)
             {
-                poles.arraySize = 1;
-                pole = poles.GetArrayElementAtIndex(0);
-                pole.FindPropertyRelative("bendJoint").objectReferenceValue = middle;
-                pole.FindPropertyRelative("target").objectReferenceValue = newTarget;
-                pole.FindPropertyRelative("weight").floatValue = newWeight;
+                _joints.GetArrayElementAtIndex(i).objectReferenceValue = null;
             }
+            _joints.GetArrayElementAtIndex(index).objectReferenceValue = joint;
+            serializedObject.ApplyModifiedProperties();
+            Refresh();
+        }
+
+        private void OnPoleTargetChanged(Transform poleTarget)
+        {
+            if (Pole != null)
+            {
+                return;
+            }
+            CreatePole(poleTarget, _weight.value);
+        }
+
+        private void OnWeightChanged(float weight)
+        {
+            if (Pole != null)
+            {
+                return;
+            }
+            CreatePole(_poleTarget.value as Transform, weight);
+        }
+
+        private void OnCreateClicked()
+        {
+            Transform middle = Middle;
+            if (middle == null)
+            {
+                return;
+            }
+            serializedObject.ApplyModifiedProperties();
+            Transform created = PoleListElement.CreatePoleTarget(Solver, Solver.Target, Solver.ChainJoints, middle);
+            SerializedProperty pole = Pole;
+            if (pole != null)
+            {
+                pole.FindPropertyRelative("target").objectReferenceValue = created;
+                serializedObject.ApplyModifiedProperties();
+                Refresh();
+            }
+            else
+            {
+                CreatePole(created, _weight.value);
+            }
+        }
+
+        private void CreatePole(Transform poleTarget, float weight)
+        {
+            _poles.arraySize = 1;
+            SerializedProperty pole = _poles.GetArrayElementAtIndex(0);
+            pole.FindPropertyRelative("bendJoint").objectReferenceValue = Middle;
+            pole.FindPropertyRelative("target").objectReferenceValue = poleTarget;
+            pole.FindPropertyRelative("weight").floatValue = weight;
+            serializedObject.ApplyModifiedProperties();
+            Refresh();
         }
     }
 }

@@ -1,13 +1,15 @@
 using System.Collections.Generic;
 using UnityEditor;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace OpenIK.Editor
 {
     /// <summary>
     /// Shared Inspector for solver components: Execution, the chain, Solving, the solver's own
-    /// settings in declaration order, and then the Motion, Performance, and Gizmos sections. Also used
-    /// for custom <see cref="OpenIKSolverBase"/> types.
+    /// settings in declaration order, and then the Motion, Animation, Performance, and Gizmos sections.
+    /// Also used for custom OpenIKSolverBase types.
     /// </summary>
     [CustomEditor(typeof(OpenIKSolverBase), true)]
     public class OpenIKSolverEditor : UnityEditor.Editor
@@ -20,179 +22,230 @@ namespace OpenIK.Editor
         private const string PolesProperty = "poles";
         private const string ToleranceProperty = "tolerance";
         private const string MaxIterationsProperty = "maxIterations";
-        private const string SolveFromRestPoseProperty = "solveFromRestPose";
+        private const string ReferencePoseProperty = "referencePose";
+        private const string SolveFromReferencePoseProperty = "solveFromReferencePose";
         private const string SynchronizeProperty = "synchronizeLimitedJoints";
+        private const string WeightProperty = "weight";
+        private const string ResetBeforeAnimationProperty = "resetBeforeAnimation";
         private const string StaticConfigurationProperty = "staticSolverConfiguration";
-        private const string BoneGizmoModeProperty = "boneGizmoMode";
+        private const string GizmoModeProperty = "gizmoMode";
 
-        // These are drawn in fixed places, because Unity lists the fields of OpenIKSolverBase before
-        // those of SingleChainSolverBase, which would put Max Iterations above the chain.
+        // These are placed by hand, because Unity lists the fields of OpenIKSolverBase before those of
+        // SingleChainSolverBase, which would put Max Iterations above the chain.
         private static readonly HashSet<string> PlacedProperties = new()
         {
             UpdateModeProperty, InterpolateProperty, ApplyModeProperty,
             TargetProperty, JointsProperty, PolesProperty,
-            ToleranceProperty, MaxIterationsProperty, SolveFromRestPoseProperty,
-            SynchronizeProperty, StaticConfigurationProperty, BoneGizmoModeProperty
+            ToleranceProperty, MaxIterationsProperty, SolveFromReferencePoseProperty,
+            SynchronizeProperty, WeightProperty, ResetBeforeAnimationProperty, StaticConfigurationProperty, GizmoModeProperty,
+            ReferencePoseProperty
         };
 
-        private PoleListDrawer _poleList;
-
-        public override void OnInspectorGUI()
+        public override VisualElement CreateInspectorGUI()
         {
-            serializedObject.Update();
+            VisualElement root = OpenIKEditorUI.CreateRoot();
 
-            DrawProperty(UpdateModeProperty);
-            DrawInterpolate();
-            DrawProperty(ApplyModeProperty);
+            AddField(root, UpdateModeProperty);
+            AddInterpolateField(root);
+            AddField(root, ApplyModeProperty);
 
-            DrawChainSection();
-            DrawSolvingSection();
-            DrawSolverSettings();
+            root.Add(CreateChainSection());
+            AddSolvingSection(root);
+            root.Add(CreateSolverSettings());
 
-            DrawSection("Motion", SynchronizeProperty);
+            AddSection(root, "Motion", SynchronizeProperty);
+            AddSection(root, "Animation", WeightProperty);
+            AddField(root, ResetBeforeAnimationProperty);
 
-            SerializedProperty staticConfiguration = DrawSection("Performance", StaticConfigurationProperty);
+            SerializedProperty staticConfiguration = AddSection(root, "Performance", StaticConfigurationProperty);
             if (staticConfiguration != null)
-                DrawStaticConfigurationNotice(staticConfiguration);
+            {
+                root.Add(CreateStaticConfigurationNotice(staticConfiguration));
+            }
 
-            DrawSection("Gizmos", BoneGizmoModeProperty);
-
-            serializedObject.ApplyModifiedProperties();
+            AddSection(root, "Gizmos", GizmoModeProperty);
+            return root;
         }
 
         /// <summary>
-        /// Draws the chain setup below the Execution settings. The default draws Target, Joints, and the
-        /// Poles foldout of a <see cref="SingleChainSolverBase"/>.
+        /// Creates the chain setup shown below the Execution settings. The default shows Target, Joints, and
+        /// the Poles foldout of a SingleChainSolverBase.
         /// </summary>
-        protected virtual void DrawChainSection()
+        /// <returns>The element that holds the chain fields.</returns>
+        protected virtual VisualElement CreateChainSection()
         {
-            DrawProperty(TargetProperty);
+            var section = new VisualElement();
+            AddField(section, TargetProperty);
 
             SerializedProperty joints = serializedObject.FindProperty(JointsProperty);
             if (joints != null)
-                DrawJoints(joints);
+            {
+                section.Add(CreateJointList(CreateField(joints)));
+            }
 
             SerializedProperty poles = serializedObject.FindProperty(PolesProperty);
             if (poles != null)
             {
-                _poleList ??= new PoleListDrawer(serializedObject, poles);
-                _poleList.Draw();
+                section.Add(new PoleListElement(serializedObject, poles));
             }
+            return section;
         }
 
-        // Label and tooltip for a solver field. Override to give one solver type its own tooltips.
-        protected virtual GUIContent GetLabel(SerializedProperty property)
+        /// <summary>
+        /// Creates the solver type's own settings. The default shows every field that the other sections do
+        /// not, in declaration order.
+        /// </summary>
+        /// <returns>The element that holds the settings.</returns>
+        protected virtual VisualElement CreateSolverSettings()
+        {
+            var section = new VisualElement();
+            SerializedProperty property = serializedObject.GetIterator();
+            // The first visible property is the script reference.
+            property.NextVisible(true);
+            while (property.NextVisible(false))
+            {
+                if (!PlacedProperties.Contains(property.name))
+                {
+                    section.Add(CreateField(property.Copy()));
+                }
+            }
+            return section;
+        }
+
+        /// <summary>The label of a solver field. Override to rename a field for one solver type.</summary>
+        /// <param name="property">The serialized field.</param>
+        /// <returns>The label to show.</returns>
+        protected virtual string GetLabel(SerializedProperty property)
         {
             if (property.name == JointsProperty)
-                return new GUIContent("Joints", property.tooltip);
-
-            if (target is FABRIKSolver && property.name == "useSingularityHandling")
-                return new GUIContent("Singularity Handling", property.tooltip);
-
-            return new GUIContent(property.displayName, property.tooltip);
-        }
-
-        // Tolerance carries the Solving header. Solvers without one get the header on its own.
-        private void DrawSolvingSection()
-        {
-            if (serializedObject.FindProperty(ToleranceProperty) != null)
-                DrawProperty(ToleranceProperty);
-            else
-                DrawHeader("Solving");
-
-            // The two-bone solver places the limb in one step and never iterates.
-            if (target is not TwoBoneIKSolver)
-                DrawProperty(MaxIterationsProperty);
-
-            DrawProperty(SolveFromRestPoseProperty);
-        }
-
-        // The solver type's own settings, in declaration order.
-        protected virtual void DrawSolverSettings()
-        {
-            SerializedProperty prop = serializedObject.GetIterator();
-            prop.NextVisible(true); // skip script reference
-            while (prop.NextVisible(false))
             {
-                if (!PlacedProperties.Contains(prop.name))
-                    EditorGUILayout.PropertyField(prop, GetLabel(prop), true);
+                return "Joints";
             }
+            bool fabrik = target as FABRIKSolver != null;
+            if (fabrik && property.name == "useSingularityHandling")
+            {
+                return "Singularity Handling";
+            }
+            return property.displayName;
         }
 
-        private void DrawProperty(string propertyName)
+        /// <summary>
+        /// The tooltip of a solver field. Override to replace the field's [Tooltip] text for one solver type.
+        /// The Inspector asks again when the field's value changes.
+        /// </summary>
+        /// <param name="property">The serialized field.</param>
+        /// <returns>The tooltip to show.</returns>
+        protected virtual string GetTooltip(SerializedProperty property)
+        {
+            return property.tooltip;
+        }
+
+        /// <summary>Creates a field for a solver property, with the label and tooltip of GetLabel and GetTooltip.</summary>
+        /// <param name="property">The serialized field.</param>
+        /// <returns>A PropertyField that the Inspector binds to the property.</returns>
+        protected PropertyField CreateField(SerializedProperty property)
+        {
+            var field = new PropertyField(property, GetLabel(property));
+            string tooltip = GetTooltip(property);
+            bool customTooltip = tooltip != property.tooltip;
+            if (customTooltip)
+            {
+                string path = property.propertyPath;
+                OpenIKEditorUI.SetTooltip(field, tooltip);
+                field.RegisterValueChangeCallback(_ => OpenIKEditorUI.SetTooltip(field, GetTooltip(serializedObject.FindProperty(path))));
+            }
+            return field;
+        }
+
+        // Shows a joint list with a regular-weight header, like the fields around it.
+        internal static PropertyField CreateJointList(PropertyField list)
+        {
+            list.AddToClassList("openik-joint-list");
+            return list;
+        }
+
+        private void AddField(VisualElement parent, string propertyName)
         {
             SerializedProperty property = serializedObject.FindProperty(propertyName);
             if (property != null)
-                EditorGUILayout.PropertyField(property, GetLabel(property), true);
+            {
+                parent.Add(CreateField(property));
+            }
         }
 
-        private void DrawJoints(SerializedProperty joints) => DrawJointList(joints, GetLabel(joints));
-
-        // Draws a joint list with a regular-weight header, like the other fields around it.
-        internal static void DrawJointList(SerializedProperty joints, GUIContent label)
+        // Tolerance carries the Solving header. Solvers without one get the header on its own.
+        private void AddSolvingSection(VisualElement root)
         {
-            // Unity's built-in list drawer uses this shared style for its header.
-            GUIStyle headerStyle = EditorStyles.foldoutHeader;
-            FontStyle previousFontStyle = headerStyle.fontStyle;
-            try
+            bool hasTolerance = serializedObject.FindProperty(ToleranceProperty) != null;
+            if (hasTolerance)
             {
-                headerStyle.fontStyle = FontStyle.Normal;
-                EditorGUILayout.PropertyField(joints, label, true);
+                AddField(root, ToleranceProperty);
             }
-            finally
+            else
             {
-                headerStyle.fontStyle = previousFontStyle;
+                root.Add(OpenIKEditorUI.Header("Solving"));
             }
+
+            // The two-bone solver places the limb in one step and never iterates.
+            bool twoBone = target as TwoBoneIKSolver != null;
+            if (!twoBone)
+            {
+                AddField(root, MaxIterationsProperty);
+            }
+
+            AddField(root, ReferencePoseProperty);
+            AddField(root, SolveFromReferencePoseProperty);
         }
 
-        // Interpolate only matters in FixedUpdate mode, so it is drawn indented below Update Mode.
-        private void DrawInterpolate()
+        // Interpolate only matters in FixedUpdate mode, so it is shown indented below Update Mode.
+        private void AddInterpolateField(VisualElement root)
         {
             SerializedProperty interpolate = serializedObject.FindProperty(InterpolateProperty);
             SerializedProperty updateMode = serializedObject.FindProperty(UpdateModeProperty);
             if (interpolate == null || updateMode == null)
+            {
                 return;
+            }
 
-            if (!updateMode.hasMultipleDifferentValues && updateMode.intValue != (int)UpdateMode.FixedUpdate)
-                return;
-
-            EditorGUI.indentLevel++;
-            EditorGUILayout.PropertyField(interpolate, GetLabel(interpolate));
-            EditorGUI.indentLevel--;
+            PropertyField field = CreateField(interpolate);
+            field.AddToClassList(OpenIKEditorUI.IndentClass);
+            root.Add(field);
+            ShowInterpolate(field, updateMode);
+            OpenIKEditorUI.Track(root, updateMode, () => ShowInterpolate(field, updateMode));
         }
 
-        // Matches the look of a [Header] attribute.
-        private static void DrawHeader(string header)
+        private static void ShowInterpolate(VisualElement field, SerializedProperty updateMode)
         {
-            EditorGUILayout.Space(EditorGUIUtility.singleLineHeight * 0.5f);
-            EditorGUILayout.LabelField(header, EditorStyles.boldLabel);
+            bool fixedUpdate = updateMode.hasMultipleDifferentValues || updateMode.intValue == (int)UpdateMode.FixedUpdate;
+            OpenIKEditorUI.SetVisible(field, fixedUpdate);
         }
 
-        private SerializedProperty DrawSection(string header, string propertyName)
+        private SerializedProperty AddSection(VisualElement root, string header, string propertyName)
         {
             SerializedProperty property = serializedObject.FindProperty(propertyName);
             if (property == null)
+            {
                 return null;
-
-            EditorGUILayout.Space();
-            EditorGUILayout.LabelField(header, EditorStyles.boldLabel);
-            EditorGUILayout.PropertyField(property, GetLabel(property));
+            }
+            root.Add(OpenIKEditorUI.Header(header));
+            root.Add(CreateField(property));
             return property;
         }
 
         // In Play mode, explains that a static solver configuration ignores later setting changes.
-        private static void DrawStaticConfigurationNotice(SerializedProperty staticSolverConfiguration)
+        private static HelpBox CreateStaticConfigurationNotice(SerializedProperty staticSolverConfiguration)
         {
-            if (!Application.isPlaying)
-                return;
+            var notice = new HelpBox("Static Solver Configuration is on. Joint constraints, speed limits, and pole sections " +
+                "were read when the solver started. Turn this off to apply changes to them.", HelpBoxMessageType.Info);
+            ShowStaticConfigurationNotice(notice, staticSolverConfiguration);
+            OpenIKEditorUI.RefreshEvery(notice, () => ShowStaticConfigurationNotice(notice, staticSolverConfiguration));
+            return notice;
+        }
 
-            if (!staticSolverConfiguration.boolValue && !staticSolverConfiguration.hasMultipleDifferentValues)
-                return;
-
-            EditorGUILayout.HelpBox(
-                "Static Solver Configuration is on. Joint constraints, speed limits, and pole sections were read " +
-                "when the solver started. Turn this off to apply changes to them.",
-                MessageType.Info);
+        private static void ShowStaticConfigurationNotice(VisualElement notice, SerializedProperty staticSolverConfiguration)
+        {
+            bool on = staticSolverConfiguration.boolValue || staticSolverConfiguration.hasMultipleDifferentValues;
+            OpenIKEditorUI.SetVisible(notice, Application.isPlaying && on);
         }
     }
 }

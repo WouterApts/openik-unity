@@ -91,46 +91,9 @@ namespace OpenIK.Editor.Tests
             yield return Render(_solver);
         }
 
-        // Draws an inspector for the object in a window until it has painted once, and fails on exceptions.
         private static System.Collections.IEnumerator Render(Object target)
         {
-            UnityEditor.Editor inspector = UnityEditor.Editor.CreateEditor(target);
-            InspectorHost host = ScriptableObject.CreateInstance<InspectorHost>();
-            try
-            {
-                host.Inspector = inspector;
-                host.position = new Rect(100f, 100f, 450f, 800f);
-                host.ShowUtility();
-                for (int i = 0; i < 10 && !host.Painted; i++) { host.Repaint(); yield return null; }
-                Assert.That(host.Failure, Is.Null);
-                Assert.That(host.Painted, Is.True);
-            }
-            finally
-            {
-                host.Close();
-                Object.DestroyImmediate(inspector);
-            }
-        }
-
-        private sealed class InspectorHost : EditorWindow
-        {
-            internal UnityEditor.Editor Inspector;
-            internal System.Exception Failure;
-            internal bool Painted;
-            private Vector2 _scroll;
-
-            private void OnGUI()
-            {
-                if (Inspector == null) return;
-                try
-                {
-                    _scroll = EditorGUILayout.BeginScrollView(_scroll);
-                    Inspector.OnInspectorGUI();
-                    EditorGUILayout.EndScrollView();
-                    if (Event.current.type == EventType.Repaint) Painted = true;
-                }
-                catch (System.Exception exception) { Failure = exception; }
-            }
+            return InspectorRenderer.Render(target);
         }
     }
 }

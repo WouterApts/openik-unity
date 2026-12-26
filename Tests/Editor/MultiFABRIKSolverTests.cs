@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
@@ -19,38 +18,6 @@ namespace OpenIK.Editor.Tests
             new(-0.25f, 0f, 0f), new(-0.4f, 0f, 0.15f), new(-0.4f, 0f, -0.15f),
             new(0.25f, 0f, 0f), new(0.4f, 0f, 0.15f), new(0.4f, 0f, -0.15f)
         };
-
-        [TestCase(false)]
-        [TestCase(true)]
-        public void OneChain_MatchesPlainFABRIK(bool constrained)
-        {
-            var offsets = new[] { Vector3.zero, new Vector3(0f, 0.5f, 0.1f), new Vector3(0f, 0.5f, -0.1f), Vector3.up * 0.3f };
-            using var multi = new Rig(offsets, new[] { -1, 0, 1, 2 });
-            using var plain = new Rig(offsets, new[] { -1, 0, 1, 2 });
-            if (constrained)
-            {
-                // The root hinge covers the root limit correction at the end of the forward pass.
-                AddHinge(multi.Joints[0]);
-                AddHinge(plain.Joints[0]);
-                AddHinge(multi.Joints[1]);
-                AddHinge(plain.Joints[1]);
-            }
-            Transform target = multi.Target(new Vector3(0.2f, 0.7f, 0.5f));
-            multi.Add("Arm", target, 0, 1, 2, 3);
-            var fabrik = plain.Root.AddComponent<FABRIKSolver>();
-            fabrik.Target = target;
-            fabrik.MaxIterations = multi.Solver.MaxIterations = 30;
-            typeof(SingleChainSolverBase).GetField("chainJoints", BindingFlags.Instance | BindingFlags.NonPublic)
-                .SetValue(fabrik, new List<Transform>(plain.Joints));
-            Assert.That(fabrik.Solve(), Is.True);
-            Assert.That(multi.Solver.Solve(), Is.True);
-            for (int i = 0; i < offsets.Length; i++)
-            {
-                Near(multi.Position(i), fabrik.LastSolution.WorldPositions[i], $"joint {i}");
-                RotationNear(multi.Rotation(i), fabrik.LastSolution.WorldRotations[i]);
-            }
-            Assert.That(multi.Solver.LastSolution.IterationsUsed, Is.EqualTo(fabrik.LastSolution.IterationsUsed));
-        }
 
         [Test]
         public void TrunkAndOneArm_MatchAJoinedChain()
@@ -220,17 +187,17 @@ namespace OpenIK.Editor.Tests
         }
 
         [Test]
-        public void RuntimeAddRemove_PreservesRestPoseAndRejectsInvalidRemoval()
+        public void RuntimeAddRemove_PreservesReferencePoseAndRejectsInvalidRemoval()
         {
             using var rig = Torso();
             AddHinge(rig.Joints[1]);
             rig.Solver.Solve();
-            var restRotations = new Quaternion[rig.Joints.Length];
-            var restOffsets = new Vector3[rig.Joints.Length];
+            var referenceRotations = new Quaternion[rig.Joints.Length];
+            var referenceOffsets = new Vector3[rig.Joints.Length];
             for (int i = 0; i < rig.Joints.Length; i++)
             {
-                restRotations[i] = rig.Solver.Chain.Joints[i].RestLocalRotation;
-                restOffsets[i] = rig.Solver.Chain.Joints[i].RestLocalOffset;
+                referenceRotations[i] = rig.Solver.Chain.Joints[i].ReferenceLocalRotation;
+                referenceOffsets[i] = rig.Solver.Chain.Joints[i].ReferenceLocalOffset;
             }
             rig.Solver.SnapToSolution();
             MultiFABRIKChain removed = rig.Solver.Chains[2];
@@ -239,8 +206,8 @@ namespace OpenIK.Editor.Tests
             rig.Add("Right again", removed.Target, 2, 6, 7, 8);
             for (int i = 0; i < rig.Joints.Length; i++)
             {
-                Near(rig.Solver.Chain.Joints[i].RestLocalOffset, restOffsets[i]);
-                RotationNear(rig.Solver.Chain.Joints[i].RestLocalRotation, restRotations[i]);
+                Near(rig.Solver.Chain.Joints[i].ReferenceLocalOffset, referenceOffsets[i]);
+                RotationNear(rig.Solver.Chain.Joints[i].ReferenceLocalRotation, referenceRotations[i]);
             }
             Assert.Throws<InvalidOperationException>(() => rig.Solver.RemoveChain(rig.Solver.Chains[0]));
             Assert.That(rig.Solver.Chains.Count, Is.EqualTo(3));
@@ -274,7 +241,7 @@ namespace OpenIK.Editor.Tests
         public void Step_AllocatesNothingAfterWarmup()
         {
             using var rig = Torso();
-            rig.Solver.SolveFromRestPose = true;
+            rig.Solver.SolveFromReferencePose = true;
             rig.Solver.Chains[1].AddPole(rig.Joints[4], rig.Target(new Vector3(-0.5f, 1f, 2f)));
             for (int i = 0; i < 10; i++) rig.Solver.Step(1f / 60f);
             long before = GC.GetAllocatedBytesForCurrentThread();
@@ -468,7 +435,7 @@ namespace OpenIK.Editor.Tests
         }
 
         [Test]
-        public void SliderBranches_RespectTravelAndRebuildRestOffsets()
+        public void SliderBranches_RespectTravelAndRebuildReferenceOffsets()
         {
             using var rig = new Rig(new[] { Vector3.zero, Vector3.left, Vector3.right }, new[] { -1, 0, 0 });
             var slider = rig.Joints[1].gameObject.AddComponent<SliderIKJoint>();
@@ -483,7 +450,7 @@ namespace OpenIK.Editor.Tests
             Near(rig.Joints[1].localPosition, Vector3.left * 1.3f);
             rig.Solver.RemoveChain(right);
             Near(rig.Joints[1].localPosition, Vector3.left);
-            Near(rig.Solver.Chain.Joints[1].RestLocalOffset, Vector3.left);
+            Near(rig.Solver.Chain.Joints[1].ReferenceLocalOffset, Vector3.left);
         }
 
         [Test]

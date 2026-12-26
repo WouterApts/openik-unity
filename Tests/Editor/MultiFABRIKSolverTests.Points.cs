@@ -163,15 +163,15 @@ namespace OpenIK.Editor.Tests
 
         [TestCase(false)]
         [TestCase(true)]
-        public void PointSolve_ParentFrameFollowsExternalRotationAndRespectsStartingPose(bool rest)
+        public void PointSolve_ParentFrameFollowsExternalRotationAndRespectsStartingPose(bool reference)
         {
             using var rig = PointArms(2, 1f);
-            rig.Solver.SolveFromRestPose = rest;
+            rig.Solver.SolveFromReferencePose = reference;
             rig.Solver.Solve();
             rig.Solver.SnapToSolution();
             rig.Joints[0].localRotation = Quaternion.Euler(15f, 0f, 0f);
             rig.Root.transform.rotation = Quaternion.Euler(20f, 35f, 10f);
-            Quaternion expected = rig.Root.transform.rotation * (rest ? Quaternion.identity : rig.Joints[0].localRotation);
+            Quaternion expected = rig.Root.transform.rotation * (reference ? Quaternion.identity : rig.Joints[0].localRotation);
             rig.Solver.Solve();
             RotationNear(rig.Rotation(0), expected);
             Near(rig.Position(1), rig.Position(4));

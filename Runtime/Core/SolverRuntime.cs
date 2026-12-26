@@ -176,7 +176,7 @@ namespace OpenIK
     /// Runtime record for one transform in an IK chain.
     /// </summary>
     /// <remarks>
-    /// Built by <see cref="SolverChain"/> and used by OpenIK solvers to store rest-pose data,
+    /// Built by <see cref="SolverChain"/> and used by OpenIK solvers to store reference pose data,
     /// intermediate solver state, and the runtime segment/angular constraints bound to the joint.
     /// </remarks>
     public sealed class SolverJoint
@@ -188,9 +188,25 @@ namespace OpenIK
         public Vector3 SolverPosition;
         public Quaternion SolverRotation;
 
-        public Vector3 RestLocalOffset;
-        public float RestLocalOffsetLength;
-        public Quaternion RestLocalRotation;
+        /// <summary>Offset from the IK parent in the reference pose, in world units, in the IK parent's reference rotation frame.</summary>
+        public Vector3 ReferenceLocalOffset;
+        /// <summary>Length of ReferenceLocalOffset, in world units.</summary>
+        public float ReferenceLocalOffsetLength;
+        /// <summary>Rotation in the reference pose, relative to the IK parent's reference rotation.</summary>
+        public Quaternion ReferenceLocalRotation;
+
+        // These return by ref, so code that wrote to the old fields or passed them by ref still compiles.
+        /// <summary>Legacy name for <see cref="ReferenceLocalOffset"/>, kept for compatibility.</summary>
+        [System.Obsolete("Use ReferenceLocalOffset instead.")]
+        public ref Vector3 RestLocalOffset => ref ReferenceLocalOffset;
+
+        /// <summary>Legacy name for <see cref="ReferenceLocalOffsetLength"/>, kept for compatibility.</summary>
+        [System.Obsolete("Use ReferenceLocalOffsetLength instead.")]
+        public ref float RestLocalOffsetLength => ref ReferenceLocalOffsetLength;
+
+        /// <summary>Legacy name for <see cref="ReferenceLocalRotation"/>, kept for compatibility.</summary>
+        [System.Obsolete("Use ReferenceLocalRotation instead.")]
+        public ref Quaternion RestLocalRotation => ref ReferenceLocalRotation;
 
         public ISegmentConstraint Segment;
         public IAngularConstraint Angular;
@@ -201,15 +217,15 @@ namespace OpenIK
         private bool _bindingsUseJointComponent;
 
         /// <summary>
-        /// Expresses <paramref name="worldRotation"/> as this joint's deviation from its rest pose,
+        /// Expresses <paramref name="worldRotation"/> as this joint's deviation from its reference pose,
         /// relative to <paramref name="parentRotation"/> and in the constraint-axis frame of
         /// <see cref="Angular"/>. This is the frame every <see cref="IAngularConstraint"/> clamps in.
         /// </summary>
         public Quaternion ToConstraintDeviation(Quaternion parentRotation, Quaternion worldRotation)
         {
-            Quaternion deviationFromRest = Quaternion.Inverse(parentRotation * RestLocalRotation) * worldRotation;
+            Quaternion deviationFromReference = Quaternion.Inverse(parentRotation * ReferenceLocalRotation) * worldRotation;
             Quaternion axisRotation = Angular.ConstraintAxisRotation;
-            return Quaternion.Inverse(axisRotation) * deviationFromRest * axisRotation;
+            return Quaternion.Inverse(axisRotation) * deviationFromReference * axisRotation;
         }
 
         /// <summary>
@@ -219,8 +235,8 @@ namespace OpenIK
         public Quaternion FromConstraintDeviation(Quaternion parentRotation, Quaternion constraintDeviation)
         {
             Quaternion axisRotation = Angular.ConstraintAxisRotation;
-            Quaternion deviationFromRest = axisRotation * constraintDeviation * Quaternion.Inverse(axisRotation);
-            return parentRotation * RestLocalRotation * deviationFromRest;
+            Quaternion deviationFromReference = axisRotation * constraintDeviation * Quaternion.Inverse(axisRotation);
+            return parentRotation * ReferenceLocalRotation * deviationFromReference;
         }
 
         /// <summary>

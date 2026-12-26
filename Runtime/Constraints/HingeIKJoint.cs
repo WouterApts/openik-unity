@@ -10,12 +10,12 @@ namespace OpenIK
         public Vector3 hingeAxis = Vector3.forward;
 
         [Header("Hinge Constraints")]
-        [Tooltip("Rotation in degrees around the hinge axis that defines where 0 degrees is.")]
+        [Tooltip("Turns the gizmo around the hinge axis, in degrees, so you can line it up with the joint. Does not change the limits.")]
         [Range(0f, 360f)] public float zeroAngleOffset = 180f;
         [Space]
-        [Tooltip("Minimum hinge angle in degrees (relative to zero angle).")]
+        [Tooltip("Minimum hinge angle in degrees, measured from the reference pose.")]
         [Range(-180f, 0f)] public float hingeMinAngle = -90;
-        [Tooltip("Maximum hinge angle in degrees (relative to zero angle).")]
+        [Tooltip("Maximum hinge angle in degrees, measured from the reference pose.")]
         [Range(0f, 180f)] public float hingeMaxAngle = 90;
 
         private Quaternion _localConstraintAxisRotation = Quaternion.identity;
@@ -40,7 +40,7 @@ namespace OpenIK
         }
 
         // The direction of the zero angle: perpendicular to the hinge axis and turned by zeroAngleOffset.
-        // hingeMinAngle and hingeMaxAngle are measured from it.
+        // The gizmo draws the limits from here. The limits themselves are measured from the reference pose.
         private Vector3 ComputeZeroReferenceDirection()
         {
             Vector3 hinge = hingeAxis.normalized;
@@ -75,7 +75,7 @@ namespace OpenIK
         }
 
         /// <summary>Keeps only the rotation around the hinge axis, without clamping the angle.</summary>
-        /// <param name="deviation">The joint's rotation away from its rest pose, in the constraint frame.</param>
+        /// <param name="deviation">The joint's rotation away from its reference pose, in the constraint frame.</param>
         /// <param name="localHingeAxis">The hinge axis in the constraint frame.</param>
         /// <returns>A normalized rotation around the hinge axis only.</returns>
         public static Quaternion ProjectOntoHingePlane(Quaternion deviation, Vector3 localHingeAxis)
@@ -94,7 +94,7 @@ namespace OpenIK
         /// <summary>
         /// Keeps only the rotation around the hinge axis and clamps its angle to the allowed range.
         /// </summary>
-        /// <param name="deviation">The joint's rotation away from its rest pose, in the constraint frame.</param>
+        /// <param name="deviation">The joint's rotation away from its reference pose, in the constraint frame.</param>
         /// <param name="localHingeAxis">The hinge axis in the constraint frame.</param>
         /// <param name="minAngle">Minimum allowed angle in degrees.</param>
         /// <param name="maxAngle">Maximum allowed angle in degrees.</param>
@@ -108,7 +108,7 @@ namespace OpenIK
         }
 
         /// <summary>Measures the signed angle around the hinge axis, ignoring rotation around other axes.</summary>
-        /// <param name="deviation">The joint's rotation away from its rest pose, in the constraint frame.</param>
+        /// <param name="deviation">The joint's rotation away from its reference pose, in the constraint frame.</param>
         /// <param name="localHingeAxis">The hinge axis in the constraint frame.</param>
         /// <returns>The signed hinge angle in degrees, from -180 to 180.</returns>
         public static float ExtractHingeAngle(Quaternion deviation, Vector3 localHingeAxis)

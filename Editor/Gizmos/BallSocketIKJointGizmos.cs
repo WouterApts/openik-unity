@@ -17,18 +17,20 @@ namespace OpenIK.Editor
             if (joint.swingPitchHalfAngle >= 180f && joint.swingYawHalfAngle >= 180f) return;
 
             Vector3 pos = joint.transform.position;
-            Quaternion constraintRot = joint.GetConstraintFrameRotation();
+            Quaternion constraintRot = ConstrainedJointGizmos.GetReferenceFrame(joint).rotation
+                * Quaternion.FromToRotation(Vector3.forward, joint.constraintAxis.normalized);
 
             float a = Mathf.Sin(Mathf.Deg2Rad * Mathf.Clamp(joint.swingYawHalfAngle, 0f, 180f) * 0.5f);
             float b = Mathf.Sin(Mathf.Deg2Rad * Mathf.Clamp(joint.swingPitchHalfAngle, 0f, 180f) * 0.5f);
-            float radius = 1f * joint.RangeSize;
+            float radius = OpenIKPreferences.ScaledLimitSize(joint.RangeSize);
             int segments = 48;
 
             var prevZTest = Handles.zTest;
             Handles.zTest = CompareFunction.Always;
 
             // Draw the boundary ellipse — matches ClampSwing's (x/a)^2 + (y/b)^2 = 1
-            Handles.color = Color.yellow;
+            Color limitColor = OpenIKPreferences.JointLimitColor.Value;
+            Handles.color = limitColor;
             Vector3 prevPoint = Vector3.zero;
             for (int i = 0; i <= segments; i++)
             {
@@ -50,7 +52,7 @@ namespace OpenIK.Editor
             for (int ring = 1; ring <= 5; ring++)
             {
                 float scale = ring / 6f;
-                Handles.color = new Color(1f, 1f, 0f, scale * 0.4f);
+                Handles.color = OpenIKPreferences.Faded(limitColor, scale * 0.4f);
                 Vector3 prevInner = Vector3.zero;
                 for (int i = 0; i <= segments; i++)
                 {

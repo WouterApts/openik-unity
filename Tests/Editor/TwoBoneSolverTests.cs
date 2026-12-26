@@ -101,13 +101,13 @@ namespace OpenIK.Editor.Tests
             AddHinge(limb.Joints[1], -170f, 170f);
             limb.Target.position = new Vector3(0.6f, -1.1f, 0.5f);
             limb.Initialize();
-            Quaternion restLocal = Quaternion.Inverse(limb.Joints[0].rotation) * limb.Joints[1].rotation;
+            Quaternion referenceLocal = Quaternion.Inverse(limb.Joints[0].rotation) * limb.Joints[1].rotation;
 
             limb.Solver.Solve();
 
             Pose[] solved = limb.SolvedPoses();
             Quaternion local = Quaternion.Inverse(solved[0].rotation) * solved[1].rotation;
-            Quaternion bend = Quaternion.Inverse(restLocal) * local;
+            Quaternion bend = Quaternion.Inverse(referenceLocal) * local;
             Assert.That(Mathf.Abs(bend.y) + Mathf.Abs(bend.z), Is.LessThan(1e-4f), "The elbow turned around another axis.");
             Assert.That(limb.Solver.LastSolution.FinalError, Is.LessThan(PositionEpsilon));
         }
@@ -121,14 +121,14 @@ namespace OpenIK.Editor.Tests
             Transform pole = limb.AddPole(new Vector3(1f, -1f, 1f));
             limb.Target.position = new Vector3(0.4f, -1.3f, 0.5f);
             limb.Initialize();
-            Quaternion restLocal = Quaternion.Inverse(limb.Joints[0].rotation) * limb.Joints[1].rotation;
+            Quaternion referenceLocal = Quaternion.Inverse(limb.Joints[0].rotation) * limb.Joints[1].rotation;
             limb.Joints[1].localRotation *= Quaternion.Euler(0f, 15f, 0f);
 
             limb.Solver.Solve();
 
             Pose[] solved = limb.SolvedPoses();
             Assert.That(limb.Solver.LastSolution.FinalError, Is.LessThan(PositionEpsilon));
-            Quaternion bend = Quaternion.Inverse(restLocal) * (Quaternion.Inverse(solved[0].rotation) * solved[1].rotation);
+            Quaternion bend = Quaternion.Inverse(referenceLocal) * (Quaternion.Inverse(solved[0].rotation) * solved[1].rotation);
             Vector3 axis = new Vector3(1f, 0.3f, 0f).normalized;
             float angle = HingeIKJoint.ExtractHingeAngle(bend, axis);
             Assert.That(Quaternion.Angle(bend, Quaternion.AngleAxis(angle, axis)), Is.LessThan(AngleEpsilon), "The elbow turned off its hinge.");
@@ -154,7 +154,7 @@ namespace OpenIK.Editor.Tests
         }
 
         [Test]
-        public void OverextendedLimb_BendsTowardItsRestSide()
+        public void OverextendedLimb_BendsTowardItsReferenceSide()
         {
             using var limb = new Limb(BentArm);
             limb.Initialize();
@@ -190,7 +190,7 @@ namespace OpenIK.Editor.Tests
 
         [TestCase(false)]
         [TestCase(true)]
-        public void Pole_ControlsAStraightRestPoseWithoutFlippingTheThigh(bool overextended)
+        public void Pole_ControlsAStraightReferencePoseWithoutFlippingTheThigh(bool overextended)
         {
             using var limb = new Limb(new[] { Vector3.zero, Vector3.down, Vector3.down });
             limb.AddPole(new Vector3(0f, -0.5f, 2f));
@@ -287,6 +287,60 @@ namespace OpenIK.Editor.Tests
             Assert.That(limb.Solver.SnapToSolution(), Is.True);
             Assert.That(Vector3.Angle(limb.Joints[2].up, limb.Target.up), Is.LessThan(AngleEpsilon));
             Assert.That(limb.Solver.ApplicationStatus.OrientationError, Is.LessThan(AngleEpsilon));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CopyTarget_UsesExactRotationWithoutInitializationOffset(bool targetAtRoot)
+        {
+            using var limb = new Limb(BentArm);
+            limb.Solver.EndRotation = TwoBoneEndRotation.CopyTarget;
+            limb.Joints[2].localRotation = Quaternion.Euler(30f, -20f, 15f);
+            limb.Target.rotation = Quaternion.Euler(-10f, 40f, 25f);
+            limb.Target.position = targetAtRoot ? Vector3.zero : new Vector3(0.3f, -1.4f, 0.4f);
+            limb.Initialize();
+            Quaternion before = limb.Joints[2].rotation;
+            limb.Solver.Solve();
+            Assert.That(Quaternion.Angle(limb.Joints[2].rotation, before), Is.LessThan(AngleEpsilon));
+            Assert.That(Quaternion.Angle(limb.SolvedPoses()[2].rotation, limb.Target.rotation), Is.LessThan(0.05f));
+            limb.Solver.Apply(1f);
+            Assert.That(limb.Solver.ApplicationStatus.OrientationError, Is.LessThan(0.05f));
+            limb.Target.rotation = Quaternion.Euler(50f, 20f, -40f);
+            limb.Solver.Solve();
+            limb.Solver.SnapToSolution();
+            Assert.That(Quaternion.Angle(limb.Joints[2].rotation, limb.Target.rotation), Is.LessThan(0.05f));
+        }
+
+        [Test]
+        public void CopyTarget_RespectsEndJointConstraintsAndSpeed()
+        {
+            using var limb = new Limb(BentArm);
+            var wrist = limb.Joints[2].gameObject.AddComponent<BallSocketIKJoint>();
+            wrist.swingPitchHalfAngle = wrist.swingYawHalfAngle = 30f;
+            wrist.twistHalfAngle = 30f;
+            wrist.limitSpeed = true;
+            wrist.maxAngularSpeed = 10f;
+            limb.Solver.EndRotation = TwoBoneEndRotation.CopyTarget;
+            limb.Target.position = limb.Joints[2].position;
+            limb.Target.rotation = Quaternion.Euler(0f, 90f, 0f);
+            limb.Initialize();
+            limb.Solver.Step(0f);
+            Assert.That(Quaternion.Angle(Quaternion.identity, limb.Joints[2].rotation), Is.LessThan(0.05f));
+            limb.Solver.Apply(1f);
+            Assert.That(Quaternion.Angle(Quaternion.identity, limb.Joints[2].rotation), Is.EqualTo(10f).Within(0.05f));
+            Assert.That(limb.Solver.ApplicationStatus.AnyJointLimited, Is.True);
+            limb.Solver.SnapToSolution();
+            Assert.That(Quaternion.Angle(Quaternion.identity, limb.Joints[2].rotation), Is.EqualTo(30f).Within(0.05f));
+            Assert.That(limb.Solver.ApplicationStatus.OrientationError, Is.EqualTo(60f).Within(0.05f));
+        }
+
+        [Test]
+        public void EndRotationEnum_KeepsExistingSerializedValues()
+        {
+            Assert.That((int)TwoBoneEndRotation.None, Is.EqualTo(0));
+            Assert.That((int)TwoBoneEndRotation.MatchTarget, Is.EqualTo(1));
+            Assert.That((int)TwoBoneEndRotation.AlignUp, Is.EqualTo(2));
+            Assert.That((int)TwoBoneEndRotation.CopyTarget, Is.EqualTo(3));
         }
 
         [Test]

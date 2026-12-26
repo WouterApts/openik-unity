@@ -178,7 +178,7 @@ namespace OpenIK.Editor.Tests
             Object.DestroyImmediate(right);
             Assert.That(rig.Solver.Chains, Has.Count.EqualTo(2));
             Assert.That(rig.Solver.Chain.Count, Is.EqualTo(6));
-            for (int i = 0; i < rig.Joints.Length; i++) Near(rig.Joints[i].position, rig.InitialPositions[i], "rest pose restored");
+            for (int i = 0; i < rig.Joints.Length; i++) Near(rig.Joints[i].position, rig.InitialPositions[i], "reference pose restored");
             Assert.That(rig.Solver.Solve(), Is.True);
             AssertConverged(rig, 1);
         }

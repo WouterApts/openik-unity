@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 232" width="680" height="232" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif'>
+
+  <defs>
+    <marker id="arr-l" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#c98a00"/>
+    </marker>
+    <marker id="arr-c" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#d81b1b"/>
+    </marker>
+  </defs>
+
+  <!-- Panel 1: Hinge -->
+  <rect x="8" y="8" width="210" height="216" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2"/>
+  <text x="24" y="34" font-size="14.5" font-weight="600" fill="#1f2328">Hinge</text>
+  <text x="24" y="51" font-size="11.5" fill="#57606a">Turns around one axis</text>
+
+  <path d="M 110 164 L 63.7 108.8 A 72 72 0 0 1 175.3 133.6 Z" fill="rgba(245, 184, 0, 0.18)" stroke="#c98a00" stroke-width="2"/>
+  <line x1="110" y1="164" x2="110" y2="82" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="110" y1="164" x2="138" y2="104" stroke="#d81b1b" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="110" cy="164" r="8" fill="#c98a00"/>
+  <circle cx="110" cy="164" r="3.2" fill="#f6f8fa"/>
+  <circle cx="138" cy="104" r="5.5" fill="#d81b1b"/>
+
+  <text x="110" y="75" text-anchor="middle" font-size="11" fill="#57606a">0° (ref)</text>
+  <text x="51" y="106" text-anchor="middle" font-size="11.5" font-weight="500" fill="#c98a00">Min</text>
+  <text x="188" y="137" text-anchor="middle" font-size="11.5" font-weight="500" fill="#c98a00">Max</text>
+  <text x="110" y="196" text-anchor="middle" font-size="11" fill="#57606a">Hinge Axis (out of page)</text>
+
+  <!-- Panel 2: Ball socket -->
+  <rect x="235" y="8" width="210" height="216" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2"/>
+  <text x="251" y="34" font-size="14.5" font-weight="600" fill="#1f2328">Ball socket</text>
+  <text x="251" y="51" font-size="11.5" fill="#57606a">Swings in a cone and twists</text>
+
+  <path d="M 340 178 L 291 108 A 49 17 0 0 0 389 108 Z" fill="rgba(245, 184, 0, 0.18)" stroke="none"/>
+  <line x1="340" y1="178" x2="291" y2="108" stroke="#c98a00" stroke-width="2"/>
+  <line x1="340" y1="178" x2="389" y2="108" stroke="#c98a00" stroke-width="2"/>
+  <ellipse cx="340" cy="108" rx="49" ry="17" fill="rgba(245, 184, 0, 0.18)" stroke="#c98a00" stroke-width="2"/>
+
+  <line x1="340" y1="178" x2="340" y2="82" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+  <line x1="340" y1="178" x2="362" y2="112" stroke="#d81b1b" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="340" cy="178" r="8" fill="#c98a00"/>
+  <circle cx="362" cy="112" r="5.5" fill="#d81b1b"/>
+
+  <path d="M 323 147 C 319 155, 340 158, 354 150" fill="none" stroke="#c98a00" stroke-width="1.8" marker-end="url(#arr-l)"/>
+
+  <text x="340" y="75" text-anchor="middle" font-size="11" fill="#57606a">Constraint Axis</text>
+  <text x="398" y="106" font-size="11" font-weight="500" fill="#c98a00">Swing</text>
+  <text x="303" y="159" text-anchor="middle" font-size="11" font-weight="500" fill="#c98a00">Twist</text>
+  <text x="340" y="203" text-anchor="middle" font-size="11" fill="#57606a">Pitch and yaw shape the cone</text>
+
+  <!-- Panel 3: Slider -->
+  <rect x="462" y="8" width="210" height="216" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2"/>
+  <text x="478" y="34" font-size="14.5" font-weight="600" fill="#1f2328">Slider</text>
+  <text x="478" y="51" font-size="11.5" fill="#57606a">Slides along one axis</text>
+
+  <line x1="482" y1="136" x2="656" y2="136" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="504" y1="136" x2="640" y2="136" stroke="#c98a00" stroke-width="4" marker-start="url(#arr-l)" marker-end="url(#arr-l)"/>
+  <line x1="544" y1="118" x2="544" y2="154" stroke="#8c959f" stroke-width="1.8"/>
+
+  <circle cx="592" cy="136" r="8.5" fill="#d81b1b"/>
+  <line x1="572" y1="112" x2="612" y2="112" stroke="#d81b1b" stroke-width="1.8" marker-start="url(#arr-c)" marker-end="url(#arr-c)"/>
+
+  <text x="502" y="166" text-anchor="middle" font-size="11.5" font-weight="500" fill="#c98a00">Min</text>
+  <text x="544" y="168" text-anchor="middle" font-size="11" fill="#57606a">0 (ref)</text>
+  <text x="640" y="166" text-anchor="middle" font-size="11.5" font-weight="500" fill="#c98a00">Max</text>
+  <text x="592" y="99" text-anchor="middle" font-size="11" font-weight="500" fill="#d81b1b">Slide Axis</text>
+  <text x="567" y="200" text-anchor="middle" font-size="11" fill="#57606a">No rotation relative to parent</text>
+
+</svg>

@@ -1,0 +1,8 @@
+Low-Poly HK MP5SD
+Creator: TastyTony
+https://sketchfab.com/TastyTony
+Source: https://sketchfab.com/3d-models/low-poly-hk-mp5sd-a79689d37bb547c4a1ab6628f60dd05f
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Adapted for the OpenIK sample: baked the static mesh without its rig or animation, converted the axes, and matched the scale and placement to the Blender robot reference. Materials use the original model's base colours.

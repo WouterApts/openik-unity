@@ -114,10 +114,10 @@ namespace OpenIK
             Vector3 ikDirection = rootToTarget / rootToTargetDist;
             Vector3 secondaryDirection = new Vector3(ikDirection.y, ikDirection.z, ikDirection.x);
 
-            // Fold along the last bone's hinge axis, if it has one, so the offset does not fight the hinge plane.
-            int lastBoneIdx = Joints[endIdx].ParentIndex;
-            if (lastBoneIdx >= 0 && Joints[lastBoneIdx].Angular is HingeAngularConstraint hinge)
-                secondaryDirection = Joints[lastBoneIdx].SolverRotation * hinge.HingeAxis;
+            // Fold along the hinge axis of the end joint's parent, if it is a hinge, so the offset does not fight the hinge plane.
+            int endParentIdx = Joints[endIdx].ParentIndex;
+            if (endParentIdx >= 0 && Joints[endParentIdx].Angular is HingeAngularConstraint hinge)
+                secondaryDirection = Joints[endParentIdx].SolverRotation * hinge.HingeAxis;
 
             return Vector3.Cross(ikDirection, secondaryDirection) * lastSegmentLength * 0.5f;
         }

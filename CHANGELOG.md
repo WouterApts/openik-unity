@@ -2,6 +2,66 @@
 
 This file lists the notable changes in each OpenIK release.
 
+## [1.0.0] - 2026-12-26
+
+### Added
+
+- **Leg Grounder** fits the feet and hips of an animated character to slopes, stairs, and rough
+  ground. It works with sole height or with contact curves, and can create those curves from your
+  clips. It can lock planted feet, and it lifts the heels and toes.
+- **Aim IK Solver** points an object, such as a head or a weapon, at a target by turning the joints
+  that carry it. It has a weight per joint, a maximum angle, and an optional pole target for roll.
+- **OpenIK Reference Pose** saves a pose of a rig. Assign it to a solver's new **Reference Pose**
+  setting to measure joint limits and segment lengths from that pose instead of the pose at the start
+  of Play mode.
+- **Pose Tool** (**Window > Animation > OpenIK Pose Tool**) poses a rig in Edit mode with its own
+  solvers and saves the pose as an animation clip.
+- **Timeline Preview** shows OpenIK solvers when you scrub a Timeline in Edit mode. It needs the
+  Timeline package. It skips Leg Grounder, its leg solvers, and solvers with **Update Mode** or **Apply Mode** set to **Manual**.
+- `SetChain` on FABRIK, CCD, Jacobian, and Two Bone sets their joints from a script. If you change the
+  joints of a running solver, the joints that stay keep their limits.
+- The Jacobian Solver has properties for its settings: `Damping`, `StepSize`, `OrientationMode`, and
+  `OrientationWeight`.
+- **Weight** on every solver blends the incoming pose with the IK pose.
+- **Reset Before Animation** on every solver returns the joints to their starting pose before the
+  Animator runs. Use it when a clip does not key every joint.
+- **Copy Target** for **End Rotation** on the Two Bone Solver copies the target's rotation within the joint limits.
+- `IKApplicationStatus.Weight` reports the weight that was used.
+- **Edit > Preferences > OpenIK** sets gizmo colors and sizes.
+- The Humanoid Walker sample has a robot that walks, runs, and aims with Leg Grounder, Two Bone, and
+  Aim IK.
+- The [Humanoid guide](Documentation~/humanoid-guide.md) explains how to set up foot placement, aiming, and grip poses.
+
+### Changed
+
+- API names with "Rest" now use "Reference", for example `SolveFromReferencePose` instead of
+  `SolveFromRestPose`. `GizmoMode` replaces `BoneGizmoMode`. The old names still work, and most
+  of them give a compiler warning. Saved scenes keep their settings.
+- `IKApplicationStatus.ReachedSolution` is true only at full **Weight**.
+- `MultiFABRIKSolver.AddChain` and `RemoveChain` leave the joints in place when the solver has a
+  Reference Pose.
+- **Breaking:** the Inspectors now use UI Toolkit and have a new layout. A custom Inspector that extends
+  `OpenIKSolverEditor` must override `CreateChainSection` and `CreateSolverSettings` instead of
+  `DrawChainSection` and `DrawSolverSettings`. `GetLabel` now returns a `string`.
+- Joint limit and pole gizmos are smaller by default. Change their size in
+  **Edit > Preferences > OpenIK**.
+- The Jacobian Solver's **Bone Direction** mode is now called **Last Segment Direction**. It works the
+  same.
+
+### Removed
+
+- The menu items **Tools > OpenIK > Frame Sample Scene** and **Reapply Component Icons**. Sample scenes
+  no longer frame themselves when you open them.
+
+### Fixed
+
+- The package compiles on Unity 6000.6, which no longer allows the instance ID API that the Multi
+  FABRIK Solver Inspector used.
+- Solvers initialize again after a script reload in Play mode.
+- A solver that a script adds no longer disables itself before the script can set it up. This also lets you
+  assign a target after you instantiate a prefab. If joints or a target are still missing at the first
+  update, the solver logs the same error as before.
+
 ## [0.9.2] - 2026-10-29
 
 ### Fixed
@@ -239,6 +299,7 @@ This file lists the notable changes in each OpenIK release.
 
 First release! 
 
+[1.0.0]: https://github.com/WouterApts/openik-unity/compare/v0.9.2...v1.0.0
 [0.9.0]: https://github.com/WouterApts/openik-unity/compare/v0.3.0...v0.9.0
 [0.3.0]: https://github.com/WouterApts/openik-unity/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/WouterApts/openik-unity/compare/v0.1.0...v0.2.0

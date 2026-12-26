@@ -1,64 +1,51 @@
 # Getting started
 
-See the [README](../README.md#install) for installation in Unity 6.
+To install OpenIK, see the [README](../README.md#install).
 
 ## Create a chain
 
-1. Create a chain of at least two transforms, parented from root to end effector.
-2. Create a separate target transform.
-3. Add `FABRIKSolver`, `CCDIKSolver`, `JacobianIKSolver`, or, for a three-joint arm or leg, `TwoBoneIKSolver`
-   to a controller object.
-4. Assign the target and populate **Joints** in root-to-end order.
-5. Press Play and move the target.
+1. Create a parented chain of at least two GameObjects, or use an existing rig (for example, `Shoulder` > `Elbow` > `Hand`).
+2. Create a separate target GameObject outside the chain.
+3. Add **OpenIK > FABRIK Solver** to the root of the chain or to another GameObject.
+4. Assign the target GameObject to **Target**.
+5. Add the chain's transforms to the solver's **Joints** list, from root to tip.
+6. Press Play and move the target in the Scene view.
 
-Put parent joints before their children. A joint must not be deeper in the
-transform hierarchy than the next joint; equal depths are allowed.
+The last transform in **Joints** is the *end effector*. It moves to reach the target.
 
-Compare solvers in the [core reference](core-reference.md#solvers).
+## Limit the joints
 
-## Join several chains at one point
+Without a joint component, a joint turns freely.
+To limit a joint, add one of these components to its GameObject:
 
-Use `MultiFABRIKSolver` for a rig whose chains branch from shared joints, such as two arms on a torso.
+- **Hinge IK Joint** turns around one axis, like a knee.
+- **Ball Socket IK Joint** swings and twists, like a shoulder.
+- **Slider IK Joint** slides along one axis, like a piston.
 
-1. Add a **FABRIK Chain** to the root joint and to each joint where a branch starts, then fill in
-   its Joints and Target.
-2. Add a **Multi FABRIK Solver** and drag the chains, or the root joint, into its **Chains** list.
-3. Set **Junction Mode** on each branch point: **Rigid** turns the branches together as if connected to a rigidbody,
-   **Point** gives each branch its own pivot.
+Set the axis and limits in the Inspector. The solver measures limits from the chain's pose at the start of Play mode.
+See [Joints](core-reference.md#joints).
 
-See [Multi FABRIK](core-reference.md#multi-fabrik) for the details.
+## Set the bend direction
 
-## Choose when the solver runs
+A pole sets the side that an elbow or knee bends toward.
 
-The **Execution** section at the top of the solver's Inspector has two settings:
+1. On the solver, expand **Poles** and click **+**. This creates a pole target in the scene.
+2. Move the pole target to the side that the joint must bend toward.
 
-- **Update Mode:** **LateUpdate** runs the solver every frame. **FixedUpdate** runs it with each physics step.
-  **Manual** waits for your script to call it.
-- **Apply Mode:** **Automatic** moves the chain to each solution. **Manual** only calculates the solution,
-  so your script can read it or apply it later.
+On a **Two Bone Solver**, click **Create** next to **Pole Target** instead.
+See [Poles](core-reference.md#poles).
 
-The defaults, LateUpdate and Automatic, suit most chains. See
-[Execution settings](core-reference.md#execution-settings) for details and scripting.
+## Next steps
 
-## Add constraints
-
-- `HingeIKJoint`: rotation around one axis.
-- `BallSocketIKJoint`: swing and twist limits.
-- `SliderIKJoint`: travel along one axis, solved by FABRIK, Multi FABRIK, and Jacobian.
-
-Add these to GameObjects that you want to act like constrained joints and set their local axes and limits.
-
-## Bend toward a pole
-
-To choose which way an elbow or knee bends, expand **Poles** below **Joints** and click **+**.
-Move the pole object it creates to where the joint should point. See [Poles](core-reference.md#poles).
-
-## Limit speed
-
-Enable **Limit Speed** under **Motion** on a joint. Set **Max Angular Speed** in degrees per second,
-or **Max Linear Speed** in metres per second for sliders. Joints can then lag behind the target.
-
-For smooth motion between two poses, you can try enabling **Synchronize Limited Joints** on
-the solver. All limited joints then start and finish their moves together, instead
-of the quickest joints snapping into place first. See
-[Synchronize Limited Joints](core-reference.md#synchronize-limited-joints).
+| Goal | Read |
+| --- | --- |
+| Find the right solver for your chain | [Choose a solver](core-reference.md#choose-a-solver) |
+| Connect chains that share a joint | [Multi FABRIK](core-reference.md#multi-fabrik) |
+| Limit how fast a joint moves | [Joint speed limits](core-reference.md#joint-speed-limits) |
+| Run a solver in `FixedUpdate` or from a script | [Execution settings](core-reference.md#execution-settings) |
+| Add a solver to a rig from a script | [Set up a solver from a script](core-reference.md#set-up-a-solver-from-a-script) |
+| Keep feet on slopes and stairs | [Humanoid guide](humanoid-guide.md) |
+| Point a head or weapon at a target | [Aim IK](core-reference.md#aim-ik) |
+| Keep joint limits fixed on an animated rig | [Reference pose](core-reference.md#reference-pose) |
+| Pose a rig in Edit mode and save a clip | [Pose Tool](core-reference.md#pose-tool) |
+| Try finished scenes | [Samples](samples.md) |

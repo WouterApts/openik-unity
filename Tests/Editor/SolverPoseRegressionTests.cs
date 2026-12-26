@@ -58,7 +58,8 @@ namespace OpenIK.Editor.Tests
                 PathCenter = new Vector3(0f, 2.1f, 0f),
                 PathAmplitude = new Vector3(0.02f, 0.6f, 0.02f)
             };
-            yield return RestPose(Constrained("FABRIK_RestPose", Kind.FABRIK));
+            // The baseline file finds scenarios by these names, so keep them when API names change.
+            yield return ReferencePose(Constrained("FABRIK_RestPose", Kind.FABRIK));
             yield return Limited(Constrained("FABRIK_SpeedLimited", Kind.FABRIK), synchronize: false);
             yield return Limited(Constrained("FABRIK_SpeedLimitedSync", Kind.FABRIK), synchronize: true);
             yield return Limited(Slider("FABRIK_SliderSpeedLimited", Kind.FABRIK), synchronize: false);
@@ -69,14 +70,14 @@ namespace OpenIK.Editor.Tests
             Scenario halfStep = Constrained("CCD_HalfStep", Kind.CCD);
             halfStep.Configure = solver => SetField(solver, "rotationStep", 0.5f);
             yield return halfStep;
-            yield return RestPose(Constrained("CCD_RestPose", Kind.CCD));
+            yield return ReferencePose(Constrained("CCD_RestPose", Kind.CCD));
             yield return Limited(Constrained("CCD_SpeedLimited", Kind.CCD), synchronize: false);
 
             // Jacobian
             yield return Constrained("Jacobian_FullRotation", Kind.Jacobian);
-            Scenario boneDirection = Constrained("Jacobian_BoneDirection", Kind.Jacobian);
-            boneDirection.Configure = solver => SetEnumField(solver, "orientationMode", 2);
-            yield return boneDirection;
+            Scenario lastSegmentDirection = Constrained("Jacobian_BoneDirection", Kind.Jacobian);
+            lastSegmentDirection.Configure = solver => SetEnumField(solver, "orientationMode", 2);
+            yield return lastSegmentDirection;
             Scenario positionOnly = Free("Jacobian_PositionOnly", Kind.Jacobian);
             positionOnly.Configure = solver => SetEnumField(solver, "orientationMode", 0);
             yield return positionOnly;
@@ -177,13 +178,13 @@ namespace OpenIK.Editor.Tests
             PathAmplitude = new Vector3(1.3f, 1.2f, 0.3f)
         };
 
-        private static Scenario RestPose(Scenario scenario)
+        private static Scenario ReferencePose(Scenario scenario)
         {
             Action<SingleChainSolverBase> configure = scenario.Configure;
             scenario.Configure = solver =>
             {
                 configure?.Invoke(solver);
-                SetField(solver, "solveFromRestPose", true);
+                SetField(solver, "solveFromReferencePose", true);
             };
             return scenario;
         }

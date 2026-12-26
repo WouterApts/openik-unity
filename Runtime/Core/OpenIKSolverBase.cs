@@ -95,58 +95,86 @@ namespace OpenIK
     {
         [Header("Execution")]
         [Tooltip("When the solver runs.\n" +
-                 "• LateUpdate: steps it every frame.\n" +
-                 "• FixedUpdate: steps it with the fixed time step, in sync with physics.\n" +
-                 "• Manual: leaves it to scripts, which should call Step, or Solve and Apply.")]
+                 "• LateUpdate: every frame, after the Animator.\n" +
+                 "• FixedUpdate: every fixed step, in sync with physics. Not for animated joints.\n" +
+                 "• Manual: only when a script calls Step, or Solve and Apply.")]
         [SerializeField] private UpdateMode updateMode = UpdateMode.LateUpdate;
 
         [Tooltip("Smooths the chain between fixed steps, like Rigidbody interpolation. The visible pose trails the solved pose by up to " +
-                 "one fixed step; physics and the next solve use the solved pose. Used with Update Mode FixedUpdate and Apply Mode Automatic.")]
+                 "one fixed step. Only works with Apply Mode set to Automatic.")]
         [SerializeField] private bool interpolate = true;
 
-        [Tooltip("How each solution reaches the chain's transforms.\n" +
-                 "• Automatic: writes it to the transforms, moving joints with Limit Speed enabled at their capped speed.\n" +
-                 "• Manual: only solves; other scripts read LastSolution or call Apply.")]
+        [Tooltip("What the solver does with each solution.\n" +
+                 "• Automatic: applies it to the chain, within the joints' speed limits.\n" +
+                 "• Manual: leaves the chain in place. Scripts can read LastSolution or call Apply.")]
         [FormerlySerializedAs("mode")]
         [SerializeField] private ApplyMode applyMode = ApplyMode.Automatic;
 
-        [Tooltip("Maximum solver iterations per frame. Higher values allow more refinement but cost more processing time. Stops early once the solve converges.")]
+        [Tooltip("Maximum solver iterations per frame. Higher values allow more refinement but cost more processing time. Stops early once the solve result is within Tolerance.")]
         [Min(0)]
         [SerializeField] private int maxIterations = 10;
 
-        [Tooltip("Start each solve from the joint rotations and segment offsets captured at initialization, instead of from the current pose.")]
-        [SerializeField] private bool solveFromRestPose;
+        [Tooltip("Optional. The rig's saved reference pose, from which the solver measures joint limits and segment lengths. " +
+                 "If empty, the solver uses the pose the joints are in when it initializes.")]
+        [SerializeField] private IKReferencePose referencePose;
+
+        [Tooltip("Start each solve from the reference pose instead of from the current pose, so the result does not depend on the previous frame.")]
+        [FormerlySerializedAs("solveFromRestPose")]
+        [SerializeField] private bool solveFromReferencePose;
 
         [Tooltip("Coordinate speed-limited joints so they reach the solved pose together. Faster joints slow down to match " +
-                 "the slowest; each joint stays within its own speed limit.")]
+                 "the slowest. Each joint stays within its own speed limit.")]
         [SerializeField] private bool synchronizeLimitedJoints;
 
-        [Tooltip("Skip per-frame joint configuration updates when constraints and speed limits stay unchanged.")]
+        [Tooltip("Blends the incoming pose, such as the animation, with the IK pose. At zero, IK has no effect. At one, the joints take the full IK pose.")]
+        [Range(0f, 1f)]
+        [SerializeField] private float weight = 1f;
+
+        [Tooltip("For animated rigs. Puts the joints back in their initialization pose each frame, before the Animator runs. " +
+                 "Without it, a joint that a clip does not key can keep its last IK pose.")]
+        [SerializeField] private bool resetBeforeAnimation;
+
+        [Tooltip("Read joint constraints and speed limits once, when the solver initializes. Changes made after are ignored.")]
         [SerializeField] private bool staticSolverConfiguration;
 
-        [Tooltip("Choose when to draw the chain's joints and bone connections.")]
-        [SerializeField] private GizmoDrawMode boneGizmoMode = GizmoDrawMode.SelectedOnly;
+        [Tooltip("Choose when to draw the chain's joints and segments.")]
+        [FormerlySerializedAs("boneGizmoMode")]
+        [SerializeField] private GizmoDrawMode gizmoMode = GizmoDrawMode.SelectedOnly;
 
         private readonly SolverChain _chain = new();
         private readonly IKSolverOutput _output = new();
         private readonly IKPoseApplier _applier = new();
         private IKApplicationStatus _applicationStatus = IKApplicationStatus.NotApplied;
-        private bool _isInitialized;
+
+        // Unity can retain private serializable fields across a script reload, while _chain starts
+        // empty. Reset these flags so the next solve initializes the chain again.
+        [NonSerialized] private bool _isInitialized;
+
+        // True when the next initialization measures the joints of the last chain in the same pose again.
+        [NonSerialized] private bool _keepsJointLimits;
 
         // True while speed-limited joints lag behind LastSolution, so the next solve starts from it.
-        private bool _hasLaggingSolution;
+        [NonSerialized] private bool _hasLaggingSolution;
+
+        // The chain's local pose at initialization, for Reset Before Animation.
+        [NonSerialized] private Vector3[] _initialLocalPositions = Array.Empty<Vector3>();
+        [NonSerialized] private Quaternion[] _initialLocalRotations = Array.Empty<Quaternion>();
 
         // Root-parent rotation that LastSolution was solved with.
-        private Quaternion _solvedRootParentRotation = Quaternion.identity;
+        [NonSerialized] private Quaternion _solvedRootParentRotation = Quaternion.identity;
+        [NonSerialized] private Quaternion? _endRotationGoal;
+
+        // Each joint's incoming pose. Empty unless TracksIncomingPose is true.
+        private readonly IncomingPose _incomingPose = new();
 
         // Fixed-step interpolation: the chain's local pose before and after the latest fixed step.
-        private Vector3[] _previousLocalPositions = Array.Empty<Vector3>();
-        private Quaternion[] _previousLocalRotations = Array.Empty<Quaternion>();
-        private Vector3[] _solvedLocalPositions = Array.Empty<Vector3>();
-        private Quaternion[] _solvedLocalRotations = Array.Empty<Quaternion>();
-        private bool _hasSolvedLocalPose;
-        private bool _showsInterpolatedPose;
-        private bool _isFixedStepping;
+        [NonSerialized] private Vector3[] _previousLocalPositions = Array.Empty<Vector3>();
+        [NonSerialized] private Quaternion[] _previousLocalRotations = Array.Empty<Quaternion>();
+        [NonSerialized] private Vector3[] _solvedLocalPositions = Array.Empty<Vector3>();
+        [NonSerialized] private Quaternion[] _solvedLocalRotations = Array.Empty<Quaternion>();
+        [NonSerialized] private bool _hasSolvedLocalPose;
+        [NonSerialized] private bool _showsInterpolatedPose;
+        [NonSerialized] private bool _isFixedStepping;
 
         /// <summary>
         /// Fires after every solve, before the solution is applied. Subscribers receive the solver's
@@ -189,6 +217,14 @@ namespace OpenIK
             set => applyMode = value;
         }
 
+        /// <summary>Blends the incoming pose (0) with the full IK pose (1). Animate it to fade IK in or out.</summary>
+        /// <remarks>LastSolution always holds the full IK pose. A blended pose can lie outside the joint limits.</remarks>
+        public float Weight
+        {
+            get => weight > 0f ? Mathf.Min(weight, 1f) : 0f;
+            set => weight = value > 0f ? Mathf.Min(value, 1f) : 0f;
+        }
+
         /// <summary>Maximum number of iterations per solve.</summary>
         public int MaxIterations
         {
@@ -196,11 +232,29 @@ namespace OpenIK
             set => maxIterations = Mathf.Max(0, value);
         }
 
-        /// <summary>When true, each solve starts from the rest pose instead of the current pose.</summary>
+        /// <summary>When true, each solve starts from the reference pose instead of the current pose.</summary>
+        public bool SolveFromReferencePose
+        {
+            get => solveFromReferencePose;
+            set => solveFromReferencePose = value;
+        }
+
+        /// <summary>Legacy name for <see cref="SolveFromReferencePose"/>, kept for compatibility.</summary>
+        [Obsolete("Use SolveFromReferencePose instead.")]
         public bool SolveFromRestPose
         {
-            get => solveFromRestPose;
-            set => solveFromRestPose = value;
+            get => SolveFromReferencePose;
+            set => SolveFromReferencePose = value;
+        }
+
+        /// <summary>
+        /// The rig's saved reference pose, or null to use the pose the joints are in at initialization.
+        /// Assigning a different pose makes the next solve initialize again.
+        /// </summary>
+        public IKReferencePose ReferencePose
+        {
+            get => referencePose;
+            set { if (referencePose != value) { referencePose = value; ResetInitialization(); } }
         }
 
         /// <summary>
@@ -214,6 +268,20 @@ namespace OpenIK
         }
 
         /// <summary>
+        /// When true, the joints go back to their initialization pose each frame, before the Animator runs.
+        /// </summary>
+        /// <remarks>
+        /// Use it when a clip does not key every joint. Such a joint otherwise keeps its last IK pose, and the
+        /// next solve builds on it. Leave it off for joints with speed limits, because they then start from
+        /// the initialization pose in every frame.
+        /// </remarks>
+        public bool ResetBeforeAnimation
+        {
+            get => resetBeforeAnimation;
+            set => resetBeforeAnimation = value;
+        }
+
+        /// <summary>
         /// When true, joint constraints and speed limits are read once at initialization and later
         /// changes to them are ignored.
         /// </summary>
@@ -223,8 +291,12 @@ namespace OpenIK
             set => staticSolverConfiguration = value;
         }
 
-        /// <summary>When the Scene view draws the chain's joints and bone connections.</summary>
-        public GizmoDrawMode BoneGizmoMode => boneGizmoMode;
+        /// <summary>When the Scene view draws the chain's joints and segments.</summary>
+        public GizmoDrawMode GizmoMode => gizmoMode;
+
+        /// <summary>Legacy name for <see cref="GizmoMode"/>, kept for compatibility.</summary>
+        [Obsolete("Use GizmoMode instead.")]
+        public GizmoDrawMode BoneGizmoMode => GizmoMode;
 
         /// <summary>
         /// The runtime chain: per-joint solver state and the constraints bound to each joint.
@@ -240,7 +312,7 @@ namespace OpenIK
         /// <remarks>The result buffers are reused on the next solve. Copy pose data you need to keep.</remarks>
         public IKSolverOutput LastSolution => _output;
 
-        /// <summary>Compatibility alias for <see cref="LastSolution"/>. Use LastSolution in new code.</summary>
+        /// <summary>Legacy name for <see cref="LastSolution"/>, kept for compatibility. Use LastSolution in new code.</summary>
         public IKSolverOutput LastOutput => LastSolution;
 
         /// <summary>
@@ -293,7 +365,7 @@ namespace OpenIK
         protected abstract bool IsConverged(in SolveResult result);
 
         /// <summary>
-        /// Distance in metres from the applied end effector to its target, read from the transforms after
+        /// Distance in meters from the applied end effector to its target, read from the transforms after
         /// application, for <see cref="ApplicationStatus"/>. With several targets, return the largest.
         /// Only called while HasGoal is true.
         /// </summary>
@@ -310,6 +382,17 @@ namespace OpenIK
         // so it works even when a solver overrides OnConstraintsRebound without calling the base method.
         private protected virtual void OnConfigurationRefreshed(bool rebound) { }
 
+        // False while a script can still assign the rest of the setup. Awake then leaves the setup to the
+        // first solve.
+        private protected virtual bool IsConfigured => true;
+
+        // True when the solver remembers the incoming pose. Weight then blends from that pose, also when
+        // nothing animates the joints.
+        private protected virtual bool TracksIncomingPose => false;
+
+        // True when each solve starts from the incoming pose instead of the last result. Needs TracksIncomingPose.
+        private protected virtual bool StartsFromIncomingPose => false;
+
         /// <summary>
         /// Angle in degrees between the actual end orientation and the target's orientation objective,
         /// read from the transforms after application. NaN for solvers without an orientation objective.
@@ -318,8 +401,8 @@ namespace OpenIK
 
         /// <summary>
         /// Validates the setup and builds the chain again, for solvers whose joints change at runtime.
-        /// The rest pose is captured from the transforms as they are, so put the joints that were
-        /// already in the chain back in their rest pose first.
+        /// With a ReferencePose, the rebuilt chain reads it again. Without one, the chain captures the
+        /// transforms as they are, so first put the joints back in the pose you want as the reference.
         /// </summary>
         /// <returns>False when the new setup is invalid. The solver then stays uninitialized.</returns>
         protected bool Rebuild()
@@ -328,20 +411,101 @@ namespace OpenIK
         }
 
         // True after the chain was built from a valid setup.
-        private protected bool IsInitialized => _isInitialized;
+        internal bool IsInitialized => _isInitialized;
 
-        // Makes the next solve validate and build the chain again.
-        private protected void ResetInitialization() => _isInitialized = false;
+        // Makes the next solve validate the setup and measure the chain in its pose at that moment.
+        private protected void ResetInitialization()
+        {
+            _isInitialized = false;
+            _keepsJointLimits = false;
+        }
+
+        // Makes the next solve validate the setup and measure the chain again, for example with other joints
+        // or after a scale change. Joints that stay in the chain keep their joint limits.
+        internal void MeasureAgain()
+        {
+            _keepsJointLimits = _keepsJointLimits || _isInitialized;
+            _isInitialized = false;
+        }
 
         private void Awake()
         {
-            Initialize();
+            if (IsConfigured)
+            {
+                Initialize();
+            }
         }
+
+        // Runs before the Animator evaluates, which then overwrites the joints it animates.
+        private void Update()
+        {
+            if (resetBeforeAnimation)
+                ResetToInitialPose();
+        }
+
+        // Puts the joints back in their pose at initialization, for Reset Before Animation. Runs at every
+        // weight: Update comes before the Animator writes an animated Weight, and at zero weight the joints
+        // must not keep an earlier IK result.
+        internal void ResetToInitialPose()
+        {
+            bool canReset = _isInitialized && CanWriteLocalPose(_initialLocalPositions);
+            if (canReset)
+            {
+                WriteLocalPose(_initialLocalPositions, _initialLocalRotations);
+            }
+        }
+
+#if UNITY_EDITOR
+        // Builds a fresh preview chain from the current pose. Suppresses setup logs and preserves
+        // the component's enabled state.
+        internal bool BeginPreview()
+        {
+            bool wasEnabled = enabled;
+            bool wasLogging = Debug.unityLogger.logEnabled;
+            Debug.unityLogger.logEnabled = false;
+            try
+            {
+                return Initialize();
+            }
+            finally
+            {
+                Debug.unityLogger.logEnabled = wasLogging;
+                enabled = wasEnabled;
+            }
+        }
+
+        // Drops the preview chain, so the Pose Tool and Play mode start from their own pose.
+        internal void EndPreview()
+        {
+            ResetInitialization();
+            _incomingPose.Clear();
+        }
+
+        // Inspector edits must refresh preview constraints even with Static Solver Configuration on.
+        internal bool SolvePreview()
+        {
+            if (!_isInitialized || _chain.ReferencePose != referencePose)
+            {
+                bool initialized = BeginPreview();
+                if (!initialized)
+                {
+                    return false;
+                }
+            }
+            return Solve(true);
+        }
+#endif
 
         private void FixedUpdate()
         {
             if (updateMode != UpdateMode.FixedUpdate)
                 return;
+
+            if (Weight <= 0f)
+            {
+                SkipAtZeroWeight(true);
+                return;
+            }
 
             if (InterpolatesFixedSteps)
             {
@@ -368,6 +532,12 @@ namespace OpenIK
 
         private void LateUpdate()
         {
+            if (Weight <= 0f)
+            {
+                SkipAtZeroWeight(updateMode != UpdateMode.Manual);
+                return;
+            }
+
             if (InterpolatesFixedSteps)
             {
                 // Rigidbody interpolation uses the same blend factor.
@@ -382,14 +552,33 @@ namespace OpenIK
 
         /// <summary>
         /// Runs one solver update: solves, then applies the solution when ApplyMode is Automatic.
-        /// With UpdateMode set to LateUpdate, the solver calls this every frame with scaled delta time;
-        /// with FixedUpdate, every fixed step with the fixed time step.
+        /// With UpdateMode set to LateUpdate, the solver calls this every frame with scaled delta time.
+        /// With FixedUpdate, it runs every fixed step with the fixed time step. At zero weight, it skips both
+        /// solving and application. To read the solution at zero weight, call Solve yourself.
         /// </summary>
         /// <param name="deltaTime">Elapsed time for the joint speed limits.</param>
         public void Step(float deltaTime)
         {
+            if (Weight <= 0f)
+            {
+                SkipAtZeroWeight(true);
+                return;
+            }
+
             if (Solve() && applyMode == ApplyMode.Automatic)
                 Apply(deltaTime);
+        }
+
+        // Takes the joints back to the incoming pose, unless a script decides when this solver moves them.
+        private void SkipAtZeroWeight(bool movesJoints)
+        {
+            ClearInterpolation();
+            if (movesJoints && applyMode == ApplyMode.Automatic)
+            {
+                _incomingPose.Restore();
+            }
+            _hasLaggingSolution = false;
+            _applicationStatus = IKApplicationStatus.NotApplied;
         }
 
         /// <summary>
@@ -399,17 +588,45 @@ namespace OpenIK
         /// <returns>False when the solver is not set up or has no target, so nothing was solved.</returns>
         public bool Solve()
         {
+            return Solve(false);
+        }
+
+        // Leg Grounder swings the leg and sets the foot rotation in the solver state only. Apply still writes
+        // the transforms, so joint limits, speed limits, and Weight keep working on the legs.
+        internal bool SolveWithEndRotation(Quaternion rootSwing, Quaternion endRotation)
+        {
+            // Grounding follows the fresh animation even while speed-limited joints lag.
+            _hasLaggingSolution = false;
+            return Solve(false, rootSwing, endRotation);
+        }
+
+        private bool Solve(bool refreshConfiguration, Quaternion? rootSwing = null, Quaternion? endRotation = null)
+        {
+            // Catches a ReferencePose assigned in the Inspector, which bypasses the property setter.
+            if (_chain.ReferencePose != referencePose) ResetInitialization();
             if ((!_isInitialized && !Initialize()) || !HasGoal)
                 return false;
 
-            if (!staticSolverConfiguration)
+            if (refreshConfiguration || !staticSolverConfiguration)
                 OnConfigurationRefreshed(RefreshConfiguration());
 
             SetStartingPose();
+            if (rootSwing.HasValue)
+            {
+                _chain.Joints[0].SolverRotation = rootSwing.Value * _chain.Joints[0].SolverRotation;
+                _chain.RotateAndRepositionDownstream(0, rootSwing.Value);
+            }
             _solvedRootParentRotation = _chain.RootParentRotation;
 
             SolveResult result = SolveChain();
-            _output.Populate(_chain, result.Iterations, result.Error, IsConverged(result), WritesEndRotation);
+            _endRotationGoal = endRotation;
+            if (endRotation.HasValue)
+            {
+                int endIndex = _chain.Count - 1;
+                SolverJoint end = _chain.Joints[endIndex];
+                end.SolverRotation = end.ClampRotation(_chain.GetParentSolverRotation(endIndex), endRotation.Value, endRotation.Value);
+            }
+            _output.Populate(_chain, result.Iterations, result.Error, IsConverged(result), endRotation.HasValue || WritesEndRotation);
 
             // The new solution has not been applied yet.
             _applicationStatus = IKApplicationStatus.NotApplied;
@@ -418,8 +635,9 @@ namespace OpenIK
         }
 
         /// <summary>
-        /// Moves the transforms toward the <see cref="LastSolution"/>, moving/rotating speed-limited joints
-        /// by at most their speed multiplied by <paramref name="deltaTime"/>.
+        /// Moves the transforms toward <see cref="LastSolution"/>, then blends by Weight. A joint with a
+        /// speed limit moves by at most its speed times <paramref name="deltaTime"/>. Zero weight applies
+        /// no IK.
         /// </summary>
         /// <remarks>
         /// When ApplyMode is Automatic, <see cref="Step"/> already applies each
@@ -428,47 +646,88 @@ namespace OpenIK
         /// <param name="deltaTime">Elapsed time for the speed limits. Zero or less keeps limited joints still.</param>
         /// <returns>
         /// The resulting status, which also becomes <see cref="ApplicationStatus"/>. Not applied when
-        /// there is no output yet for the current chain, for example before the first solve.
+        /// the chain is uninitialized or no output matches it, for example before the first solve.
         /// </returns>
         public IKApplicationStatus Apply(float deltaTime)
         {
-            if (!_output.MatchesChain(_chain))
+            if (!_isInitialized || !_output.MatchesChain(_chain))
                 return IKApplicationStatus.NotApplied;
 
-            OnPoseApplied(_applier.Apply(_output, _chain, deltaTime, synchronizeLimitedJoints));
+            if (TracksIncomingPose && Weight < 1f)
+            {
+                // Speed-limited joints continue from where they are, until IK has no more influence.
+                bool continues = Weight > 0f && IKPoseApplier.HasActiveSpeedLimits(_chain);
+                if (!continues)
+                {
+                    _incomingPose.Restore();
+                }
+            }
+            OnPoseApplied(_applier.Apply(_output, _chain, deltaTime, synchronizeLimitedJoints, Weight));
             return _applicationStatus;
         }
 
         /// <summary>
-        /// Immediately writes <see cref="LastSolution"/> to the transforms, ignoring speed limits. Use it
-        /// to initialize a chain or recover after a teleport. It does not solve again.
+        /// Applies <see cref="LastSolution"/> at the current Weight, ignoring speed limits.
+        /// It does not solve again. Use full weight to initialize a chain or recover after a teleport.
         /// </summary>
-        /// <returns>False when there is no output for the current chain, for example before the first solve.</returns>
+        /// <returns>False at zero weight, when the chain is uninitialized, or when no output matches it.</returns>
         public bool SnapToSolution()
         {
-            if (!_output.MatchesChain(_chain))
+            if (!_isInitialized || !_output.MatchesChain(_chain))
                 return false;
 
-            _output.ApplyToSourceTransforms();
-            OnPoseApplied(new IKApplicationStatus(
-                applied: true,
-                usedSpeedLimits: false,
-                anyJointLimited: false,
-                anyJointBlocked: false,
-                anyJointStartedOutsideLimits: false,
-                positionError: float.NaN,
-                orientationError: float.NaN));
-            return true;
+            if (Weight < 1f)
+            {
+                _incomingPose.Restore();
+            }
+            OnPoseApplied(_applier.Apply(_output, _chain, 0f, false, Weight, true));
+            return _applicationStatus.Applied;
         }
 
         // Validates the setup and builds the chain. Disables the component when the setup is invalid.
         private bool Initialize()
         {
             _isInitialized = false;
+            // Measure a rebuilt chain in the incoming pose, not in the last result.
+            _incomingPose.Restore();
+            _incomingPose.Clear();
             if (!ValidateSetup())
                 return false;
 
-            BuildChain(_chain);
+            // Joint limits are relative to the measured pose. Turn joints that were measured before back to
+            // that pose while the new chain is built.
+            SolverJoint[] measuredJoints = _keepsJointLimits ? _chain.Joints : Array.Empty<SolverJoint>();
+            Vector3[] measuredPositions = _initialLocalPositions;
+            Quaternion[] measuredRotations = _initialLocalRotations;
+            _keepsJointLimits = false;
+            SwapLocalPose(measuredJoints, measuredPositions, measuredRotations);
+            _chain.ReferencePose = referencePose;
+            try
+            {
+                BuildChain(_chain);
+                _initialLocalPositions = new Vector3[_chain.Count];
+                _initialLocalRotations = new Quaternion[_chain.Count];
+                ReadLocalPose(_initialLocalPositions, _initialLocalRotations);
+            }
+            catch (ArgumentException exception) when (referencePose != null)
+            {
+                Debug.LogError($"[OpenIK] {SolverName} disabled: {exception.Message}", this);
+                enabled = false;
+                return false;
+            }
+            finally
+            {
+                SwapLocalPose(measuredJoints, measuredPositions, measuredRotations);
+            }
+
+            if (TracksIncomingPose)
+            {
+                foreach (SolverJoint joint in _chain.Joints)
+                {
+                    _incomingPose.Add(joint.Transform);
+                }
+            }
+
             _hasLaggingSolution = false;
             _hasSolvedLocalPose = false;
             _showsInterpolatedPose = false;
@@ -497,14 +756,18 @@ namespace OpenIK
         }
 
         // Sets the solver state to the pose this solve starts from:
-        // - the rest pose, when Solve From Rest Pose is on;
+        // - the reference pose, when Solve From Reference Pose is on;
+        // - the incoming pose, for a solver that must not build on its last result;
         // - LastSolution, while speed-limited joints are still moving toward it, because solving
         //   from the lagging transforms can flip between two IK solutions every frame;
         // - otherwise, the current pose of the actual transforms.
         private void SetStartingPose()
         {
-            if (solveFromRestPose)
-                _chain.SyncSolverStateFromRestPose();
+            _incomingPose.Read();
+            if (solveFromReferencePose)
+                _chain.SyncSolverStateFromReferencePose();
+            else if (StartsFromIncomingPose)
+                _chain.SyncSolverStateFromIncomingPose(_incomingPose);
             else if (_hasLaggingSolution && _output.MatchesChain(_chain))
                 _chain.SyncSolverStateFromOutput(_output, _solvedRootParentRotation);
             else
@@ -520,8 +783,16 @@ namespace OpenIK
         {
             _applicationStatus = WithActualTargetErrors(status);
             KeepSolutionForNextSolve();
-            RecordSolvedLocalPose();
-            Applied?.Invoke(_applicationStatus);
+            if (status.Applied)
+            {
+                _incomingPose.RecordResult();
+                RecordSolvedLocalPose();
+                Applied?.Invoke(_applicationStatus);
+            }
+            else
+            {
+                ClearInterpolation();
+            }
         }
 
         private bool InterpolatesFixedSteps =>
@@ -548,10 +819,7 @@ namespace OpenIK
                 _hasSolvedLocalPose = false;
             }
 
-            SolverJoint[] joints = _chain.Joints;
-            for (int i = 0; i < count; i++)
-                joints[i].Transform.GetLocalPositionAndRotation(out _solvedLocalPositions[i], out _solvedLocalRotations[i]);
-
+            ReadLocalPose(_solvedLocalPositions, _solvedLocalRotations);
             if (!_hasSolvedLocalPose || !_isFixedStepping)
                 CopyLocalPose(_solvedLocalPositions, _solvedLocalRotations, _previousLocalPositions, _previousLocalRotations);
             _hasSolvedLocalPose = true;
@@ -560,9 +828,11 @@ namespace OpenIK
         // Writes a blend between the previous and the latest fixed-step pose. Zero shows the previous pose.
         private void ShowInterpolatedPose(float blend)
         {
-            if (!_hasSolvedLocalPose || !ChainTransformsExist())
+            if (!_hasSolvedLocalPose || !CanWriteLocalPose(_solvedLocalPositions))
                 return;
 
+            // The Animator may have written a new pose, which the blend is about to overwrite.
+            _incomingPose.Read();
             blend = Mathf.Clamp01(blend);
             SolverJoint[] joints = _chain.Joints;
             for (int i = 0; i < joints.Length; i++)
@@ -572,6 +842,7 @@ namespace OpenIK
                     Quaternion.Slerp(_previousLocalRotations[i], _solvedLocalRotations[i], blend));
             }
 
+            _incomingPose.RecordResult();
             _showsInterpolatedPose = true;
         }
 
@@ -582,12 +853,11 @@ namespace OpenIK
                 return;
 
             _showsInterpolatedPose = false;
-            if (!_hasSolvedLocalPose || !ChainTransformsExist())
-                return;
-
-            SolverJoint[] joints = _chain.Joints;
-            for (int i = 0; i < joints.Length; i++)
-                joints[i].Transform.SetLocalPositionAndRotation(_solvedLocalPositions[i], _solvedLocalRotations[i]);
+            if (_hasSolvedLocalPose && CanWriteLocalPose(_solvedLocalPositions))
+            {
+                WriteLocalPose(_solvedLocalPositions, _solvedLocalRotations);
+                _incomingPose.RecordResult();
+            }
         }
 
         // Leaves the solved pose on the transforms and forgets it, for example after a mode change.
@@ -597,9 +867,17 @@ namespace OpenIK
             _hasSolvedLocalPose = false;
         }
 
-        private bool ChainTransformsExist()
+        // At zero weight, discard cached poses without writing them back to the rig.
+        private void ClearInterpolation()
         {
-            if (_solvedLocalPositions.Length != _chain.Count)
+            _showsInterpolatedPose = false;
+            _hasSolvedLocalPose = false;
+        }
+
+        // A stored pose fits the chain when it has one entry per joint and every joint still exists.
+        private bool CanWriteLocalPose(Vector3[] positions)
+        {
+            if (positions.Length != _chain.Count)
                 return false;
 
             foreach (SolverJoint joint in _chain.Joints)
@@ -609,6 +887,42 @@ namespace OpenIK
             }
 
             return true;
+        }
+
+        private void ReadLocalPose(Vector3[] positions, Quaternion[] rotations)
+        {
+            SolverJoint[] joints = _chain.Joints;
+            for (int i = 0; i < joints.Length; i++)
+                joints[i].Transform.GetLocalPositionAndRotation(out positions[i], out rotations[i]);
+        }
+
+        private void WriteLocalPose(Vector3[] positions, Quaternion[] rotations)
+        {
+            SolverJoint[] joints = _chain.Joints;
+            for (int i = 0; i < joints.Length; i++)
+                joints[i].Transform.SetLocalPositionAndRotation(positions[i], rotations[i]);
+        }
+
+        // Exchanges the joints' local pose with the given one. A second call puts the joints back. Only IK moves
+        // sliders along their segment, so the other joints keep their position.
+        private static void SwapLocalPose(SolverJoint[] joints, Vector3[] positions, Quaternion[] rotations)
+        {
+            for (int i = 0; i < joints.Length; i++)
+            {
+                Transform joint = joints[i].Transform;
+                if (joint == null)
+                {
+                    continue;
+                }
+                joint.GetLocalPositionAndRotation(out Vector3 currentPosition, out Quaternion currentRotation);
+                joint.localRotation = rotations[i];
+                rotations[i] = currentRotation;
+                if (joints[i].Segment.RequiresExplicitTransformPosition)
+                {
+                    joint.localPosition = positions[i];
+                    positions[i] = currentPosition;
+                }
+            }
         }
 
         private static void CopyLocalPose(Vector3[] fromPositions, Quaternion[] fromRotations, Vector3[] toPositions, Quaternion[] toRotations)
@@ -630,7 +944,13 @@ namespace OpenIK
                 return status;
 
             float positionError = ComputeActualPositionError();
-            return status.WithTargetErrors(positionError, ComputeActualOrientationError());
+            float orientationError = ComputeActualOrientationError();
+            if (_endRotationGoal.HasValue)
+            {
+                Transform end = _chain.Joints[_chain.Count - 1].Transform;
+                orientationError = Quaternion.Angle(end.rotation, _endRotationGoal.Value);
+            }
+            return status.WithTargetErrors(positionError, orientationError);
         }
 
         private void WarnIfSlidersUnsupported()

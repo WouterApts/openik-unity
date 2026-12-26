@@ -6,7 +6,7 @@ namespace OpenIK
 {
     /// <summary>
     /// Shared lifecycle owner for an IK chain: builds <see cref="SolverJoint"/> entries from
-    /// a list of transforms, captures rest-pose data, and manages per-frame constraint rebinding.
+    /// a list of transforms, captures reference pose data, and manages per-frame constraint rebinding.
     /// </summary>
     /// <remarks>
     /// The joints usually form a single chain, where each joint's parent is the joint before it. Built
@@ -48,6 +48,9 @@ namespace OpenIK
         // Marks the joints RotateAndRepositionDownstream moved on a tree. All false between calls.
         private bool[] _moved = Array.Empty<bool>();
 
+        // Assigned before initialization. Null tells the chain to capture the current transforms.
+        internal IKReferencePose ReferencePose { get; set; }
+
         /// <summary>
         /// Initializes the chain in the valid setup order.
         /// </summary>
@@ -66,18 +69,50 @@ namespace OpenIK
         public void Initialize(IReadOnlyList<Transform> joints, IReadOnlyList<int> parentIndices)
         {
             Build(joints, parentIndices);
-            ComputeRestLocalOffsets();
-            ComputeRestPoses();
-            CaptureRestLocalRotations();
+            // Without a saved reference pose, capture it from the current transforms.
+            if (ReferencePose == null)
+            {
+                ComputeReferenceLocalOffsets();
+                ComputeReferencePoses();
+                CaptureReferenceLocalRotations();
+            }
+            else
+            {
+                ReadReferencePose();
+            }
             RefreshConstraintBindings();
             ApplyRuntimeConfigs();
             ComputeChainLength();
         }
 
+        // Reads each joint's reference pose before the constraints are built. Leaves SolverPosition and SolverRotation
+        // unchanged, because OpenIKSolverBase sets the starting pose before each solve.
+        // Throws ArgumentException when the reference pose does not contain a joint of this chain, or a transform
+        // between a joint and its IK parent. OpenIKSolverBase then logs the error and disables the solver.
+        private void ReadReferencePose()
+        {
+            for (int i = 0; i < Count; i++)
+            {
+                SolverJoint joint = Joints[i];
+                Transform parent = GetSetupParentTransform(i);
+                if (!ReferencePose.TryGetRelativePose(joint.Transform, parent, out Vector3 offset, out Quaternion rotation))
+                    throw new ArgumentException(
+                        $"'{joint.Transform.name}' is not in the reference pose on '{ReferencePose.name}'. Capture the reference pose again.");
+                // A first joint without a Transform parent has no offset, the same as without a reference pose.
+                if (parent == null) offset = Vector3.zero;
+                joint.ReferenceLocalRotation = rotation;
+                joint.ReferenceLocalOffset = offset;
+                joint.ReferenceLocalOffsetLength = offset.magnitude;
+                Pose parentPose = parent != null ? new Pose(parent.position, parent.rotation) : Pose.identity;
+                joint.ConstrainedJoint?.SetReferencePose(parent,
+                    new Pose(parentPose.position + parentPose.rotation * offset, parentPose.rotation * rotation), parentPose);
+            }
+        }
+
         /// <summary>
         /// Populates <see cref="Joints"/> from the authored transform list, assigns parent indices,
         /// resolves the root's non-chain parent, and calls <see cref="ConstrainedJoint.Initialize"/>
-        /// on every constrained joint component.
+        /// on every joint component.
         /// </summary>
         public void Build(IReadOnlyList<Transform> chainJoints)
         {
@@ -87,7 +122,7 @@ namespace OpenIK
         /// <summary>
         /// Populates <see cref="Joints"/> from a list of transforms and their parent indices, builds the
         /// child lists, resolves the root's non-chain parent, and calls
-        /// <see cref="ConstrainedJoint.Initialize"/> on every constrained joint component.
+        /// <see cref="ConstrainedJoint.Initialize"/> on every joint component.
         /// </summary>
         /// <param name="joints">The joint transforms, each listed after its parent.</param>
         /// <param name="parentIndices">
@@ -179,8 +214,8 @@ namespace OpenIK
             }
         }
 
-        /// Wires each constrained joint's IK parent transform and saves its rest pose.
-        public void ComputeRestPoses()
+        /// <summary>Sets each constrained joint's IK parent and records its reference pose.</summary>
+        public void ComputeReferencePoses()
         {
             for (int i = 0; i < Joints.Length; i++)
             {
@@ -191,37 +226,37 @@ namespace OpenIK
 
                 cj.IKParentTransform = parentTransform;
                 if (parentTransform != null)
-                    cj.ComputeRestPose(parentTransform.position, parentTransform.rotation);
+                    cj.ComputeReferencePose(parentTransform.position, parentTransform.rotation);
             }
         }
 
-        /// Captures the joint's current rotation expressed in its parent's frame. Must run after <see cref="Build"/>.
-        public void CaptureRestLocalRotations()
+        /// <summary>Captures each joint's current rotation in its IK parent's frame. Call after <see cref="Build"/>.</summary>
+        public void CaptureReferenceLocalRotations()
         {
             for (int i = 0; i < Joints.Length; i++)
             {
                 Transform parentTransform = GetSetupParentTransform(i);
                 Quaternion parentRotation = parentTransform != null ? parentTransform.rotation : Quaternion.identity;
-                Joints[i].RestLocalRotation = Quaternion.Inverse(parentRotation) * Joints[i].Transform.rotation;
+                Joints[i].ReferenceLocalRotation = Quaternion.Inverse(parentRotation) * Joints[i].Transform.rotation;
             }
         }
 
-        /// Captures each joint's rest-pose offset in its parent's local frame. Must run after <see cref="Build"/>.
-        public void ComputeRestLocalOffsets()
+        /// <summary>Captures each joint's offset in its IK parent's rotation frame. Call after <see cref="Build"/>.</summary>
+        public void ComputeReferenceLocalOffsets()
         {
             for (int i = 0; i < Joints.Length; i++)
             {
                 Transform parentTransform = GetSetupParentTransform(i);
                 if (parentTransform == null)
                 {
-                    Joints[i].RestLocalOffset = Vector3.zero;
-                    Joints[i].RestLocalOffsetLength = 0f;
+                    Joints[i].ReferenceLocalOffset = Vector3.zero;
+                    Joints[i].ReferenceLocalOffsetLength = 0f;
                     continue;
                 }
 
                 Vector3 worldOffset = Joints[i].Transform.position - parentTransform.position;
-                Joints[i].RestLocalOffset = Quaternion.Inverse(parentTransform.rotation) * worldOffset;
-                Joints[i].RestLocalOffsetLength = Joints[i].RestLocalOffset.magnitude;
+                Joints[i].ReferenceLocalOffset = Quaternion.Inverse(parentTransform.rotation) * worldOffset;
+                Joints[i].ReferenceLocalOffsetLength = Joints[i].ReferenceLocalOffset.magnitude;
             }
         }
 
@@ -292,30 +327,75 @@ namespace OpenIK
             SyncSegmentsFromSolverPositions();
         }
 
+        // Sets the solver state of a chain without branches to the pose the transforms would have if IK had
+        // not turned the joints. Transforms between the joints keep their current pose.
+        internal void SyncSolverStateFromIncomingPose(IncomingPose incomingPose)
+        {
+            CaptureRootParentRotation();
+            Vector3 previousPosition = Vector3.zero;
+            Quaternion previousRotation = Quaternion.identity;
+            for (int i = 0; i < Joints.Length; i++)
+            {
+                SolverJoint joint = Joints[i];
+                joint.Transform.GetPositionAndRotation(out Vector3 position, out Quaternion rotation);
+                joint.SolverPosition = position;
+                joint.SolverRotation = rotation;
+                if (i > 0)
+                {
+                    // Undoing the previous joint's turn moves this joint along.
+                    SolverJoint previous = Joints[i - 1];
+                    Quaternion undo = previous.SolverRotation * Quaternion.Inverse(previousRotation);
+                    joint.SolverPosition = previous.SolverPosition + undo * (position - previousPosition);
+                    joint.SolverRotation = undo * rotation;
+                }
+                joint.SolverRotation = Quaternion.Normalize(joint.SolverRotation * incomingPose.GetUndo(i));
+                previousPosition = position;
+                previousRotation = rotation;
+            }
+
+            SyncSegmentsFromSolverPositions();
+        }
+
         /// <summary>
-        /// Rebuilds every joint's solver pose from rest-pose data. The root takes its rotation from
-        /// the current root-parent transform composed with its rest local rotation; downstream joints
-        /// rebuild from <see cref="SolverJoint.RestLocalRotation"/> and each segment's rest offset.
-        /// Each segment is reset to its rest state.
+        /// Rebuilds every joint's solver pose from reference pose data. The root takes its rotation from
+        /// the current root-parent transform composed with its reference local rotation; downstream joints
+        /// rebuild from <see cref="SolverJoint.ReferenceLocalRotation"/> and each segment's reference offset.
+        /// Each segment is reset to its reference state.
         /// </summary>
-        public void SyncSolverStateFromRestPose()
+        public void SyncSolverStateFromReferencePose()
         {
             if (Joints.Length == 0)
                 return;
 
             CaptureRootParentRotation();
-            Joints[0].SolverRotation = RootParentRotation * Joints[0].RestLocalRotation;
+            Joints[0].SolverRotation = RootParentRotation * Joints[0].ReferenceLocalRotation;
             Joints[0].SolverPosition = Joints[0].Transform.position;
 
             for (int i = 1; i < Joints.Length; i++)
             {
                 int parentIdx = Joints[i].ParentIndex;
-                Joints[i].SolverRotation = Joints[parentIdx].SolverRotation * Joints[i].RestLocalRotation;
-                Joints[i].Segment.ResetToRest();
+                Joints[i].SolverRotation = Joints[parentIdx].SolverRotation * Joints[i].ReferenceLocalRotation;
+                Joints[i].Segment.ResetToReference();
                 Joints[i].SolverPosition = Joints[parentIdx].SolverPosition
-                    + Joints[parentIdx].SolverRotation * Joints[i].Segment.GetRestLocalOffset();
+                    + Joints[parentIdx].SolverRotation * Joints[i].Segment.GetReferenceLocalOffset();
             }
         }
+
+        /// <summary>Legacy name for <see cref="ComputeReferencePoses"/>, kept for compatibility.</summary>
+        [System.Obsolete("Use ComputeReferencePoses instead.")]
+        public void ComputeRestPoses() => ComputeReferencePoses();
+
+        /// <summary>Legacy name for <see cref="CaptureReferenceLocalRotations"/>, kept for compatibility.</summary>
+        [System.Obsolete("Use CaptureReferenceLocalRotations instead.")]
+        public void CaptureRestLocalRotations() => CaptureReferenceLocalRotations();
+
+        /// <summary>Legacy name for <see cref="ComputeReferenceLocalOffsets"/>, kept for compatibility.</summary>
+        [System.Obsolete("Use ComputeReferenceLocalOffsets instead.")]
+        public void ComputeRestLocalOffsets() => ComputeReferenceLocalOffsets();
+
+        /// <summary>Legacy name for <see cref="SyncSolverStateFromReferencePose"/>, kept for compatibility.</summary>
+        [System.Obsolete("Use SyncSolverStateFromReferencePose instead.")]
+        public void SyncSolverStateFromRestPose() => SyncSolverStateFromReferencePose();
 
         // Sets the solver state to a previous solve's output, keeping each joint's pose relative to its
         // IK parent. The pose is placed at the root's current position and the current root-parent
@@ -426,9 +506,9 @@ namespace OpenIK
         // position. When swivel turns around the line from start to end, segment lengths, the start and
         // end positions, and every joint from end onward stay unchanged.
         //
-        // A rigid turn also spins each bone around its own length. Constrained joints inside the section
+        // A rigid turn also spins each segment around its own length. Constrained joints inside the section
         // need that, because they keep their local rotations. With smallestTurn, which suits sections
-        // whose inner joints are free, each bone is instead re-aimed with the smallest rotation, so
+        // whose inner joints are free, each segment is instead re-aimed with the smallest rotation, so
         // repeated turns do not build up spin.
         internal void SwivelSection(int start, int end, Quaternion swivel, bool smallestTurn)
         {
@@ -452,8 +532,8 @@ namespace OpenIK
             Vector3 childPosition = index + 1 == end
                 ? Joints[end].SolverPosition
                 : origin + swivel * (Joints[index + 1].SolverPosition - origin);
-            Vector3 bone = rotation * Joints[index + 1].Segment.GetCurrentLocalOffset();
-            return Quaternion.FromToRotation(bone, childPosition - position) * rotation;
+            Vector3 segment = rotation * Joints[index + 1].Segment.GetCurrentLocalOffset();
+            return Quaternion.FromToRotation(segment, childPosition - position) * rotation;
         }
 
         /// <summary>
@@ -504,9 +584,15 @@ namespace OpenIK
                 ? parentTransform.rotation
                 : Quaternion.identity;
 
+            // Measure slider axes from the saved reference pose, even when constraints are rebound at runtime.
+            if (ReferencePose != null)
+                return new ISegmentConstraint.SetupData(
+                    Joints[jointIndex].ReferenceLocalOffset, Joints[jointIndex].ReferenceLocalOffsetLength,
+                    Quaternion.identity, Joints[jointIndex].ReferenceLocalRotation, parentTransform != null);
+
             return new ISegmentConstraint.SetupData(
-                Joints[jointIndex].RestLocalOffset,
-                Joints[jointIndex].RestLocalOffsetLength,
+                Joints[jointIndex].ReferenceLocalOffset,
+                Joints[jointIndex].ReferenceLocalOffsetLength,
                 parentRotation,
                 Joints[jointIndex].Transform.rotation,
                 parentTransform != null);
@@ -514,7 +600,7 @@ namespace OpenIK
 
         private IAngularConstraint.SetupData CreateAngularSetupData(int jointIndex)
         {
-            return new IAngularConstraint.SetupData(Joints[jointIndex].RestLocalRotation);
+            return new IAngularConstraint.SetupData(Joints[jointIndex].ReferenceLocalRotation);
         }
     }
 }

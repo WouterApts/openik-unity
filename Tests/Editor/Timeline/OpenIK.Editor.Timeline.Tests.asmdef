@@ -1,0 +1,33 @@
+{
+  "name": "OpenIK.Editor.Timeline.Tests",
+  "rootNamespace": "OpenIK.Editor.Timeline.Tests",
+  "references": [
+    "OpenIK.Runtime",
+    "OpenIK.Editor",
+    "OpenIK.Editor.Timeline",
+    "Unity.Timeline",
+    "Unity.Timeline.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "OPENIK_TIMELINE"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.timeline",
+      "expression": "1.0.0",
+      "define": "OPENIK_TIMELINE"
+    }
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "noEngineReferences": false
+}

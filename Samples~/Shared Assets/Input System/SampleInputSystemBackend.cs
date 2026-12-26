@@ -27,6 +27,7 @@ namespace OpenIK.Showcase
                     (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed ? 1f : 0f)
                   - (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1f : 0f));
                 value.RunHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+                value.EquipPressed = keyboard.eKey.wasPressedThisFrame;
                 value.PortraitPressed = keyboard.pKey.wasPressedThisFrame;
                 value.CancelPressed = keyboard.escapeKey.wasPressedThisFrame;
                 value.ClearPressed = keyboard.rKey.wasPressedThisFrame;

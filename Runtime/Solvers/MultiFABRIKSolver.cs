@@ -27,10 +27,10 @@ namespace OpenIK
             internal float Pin => Mathf.Clamp01(pin);
         }
 
-        [Tooltip("The chains this solver runs, each with its Pull and Pin. The list order does not matter; the solver sorts the chains into a tree.")]
+        [Tooltip("The chains this solver runs, each with its Pull and Pin. The list order does not matter. The solver sorts the chains into a tree.")]
         [SerializeField] private List<ChainEntry> chains = new();
 
-        [Tooltip("How strongly the root keeps its incoming position, from 0 to 1. A rigid root with several chains also keeps its rotation. A point root always keeps its incoming local reference frame.")]
+        [Tooltip("How strongly the root keeps its incoming position, from 0 to 1. A rigid root with several chains also keeps its rotation. A point root always keeps its rotation.")]
         [SerializeField, Range(0f, 1f)] private float rootPin = 1f;
 
         // The listed chains in tree order, and the index of each one's item in the Chains list. Unity
@@ -63,7 +63,7 @@ namespace OpenIK
         private Vector3[] _incomingOffset;
 
         // Buffers for fitting a joint to its children, sized for the joint with the most children.
-        private Vector3[] _fitRest, _fitGoals;
+        private Vector3[] _fitReference, _fitGoals;
         private float[] _fitWeights;
         private Vector3 _rootPosition;
         private Quaternion _rootRotation;
@@ -147,7 +147,11 @@ namespace OpenIK
         /// Thrown, without listing the chain, when it is already listed or would make an initialized
         /// tree invalid.
         /// </exception>
-        /// <remarks>On an initialized solver, this resets the joints to their rest pose and rebuilds the tree.</remarks>
+        /// <remarks>
+        /// Rebuilds an initialized tree. Without a Reference Pose, this first resets the joints to the pose
+        /// captured at initialization.
+        /// With one, the transforms stay where they are, and every joint of the new tree must be in the reference pose.
+        /// </remarks>
         public void AddChain(MultiFABRIKChain chain, float pull = 1f, float pin = 0f)
         {
             if (chain == null) throw new ArgumentNullException(nameof(chain));
@@ -160,7 +164,7 @@ namespace OpenIK
                 chains.RemoveAt(chains.Count - 1);
                 throw new ArgumentException(string.Join("\n", _problems), nameof(chain));
             }
-            RestoreRestPose();
+            if (ReferencePose == null) RestoreReferencePose();
             Rebuild();
         }
 
@@ -171,7 +175,11 @@ namespace OpenIK
         /// Thrown, without removing the chain, when other chains branch from it or removing it would make an
         /// initialized tree invalid.
         /// </exception>
-        /// <remarks>On an initialized solver, this resets the joints to their rest pose and rebuilds the tree.</remarks>
+        /// <remarks>
+        /// Rebuilds an initialized tree. Without a Reference Pose, this first resets the joints to the pose
+        /// captured at initialization.
+        /// With one, the transforms stay where they are, and every joint of the new tree must be in the reference pose.
+        /// </remarks>
         public bool RemoveChain(MultiFABRIKChain chain)
         {
             int index = IndexOf(chain);
@@ -192,7 +200,7 @@ namespace OpenIK
                     chains.Insert(index, removed);
                     throw new InvalidOperationException(string.Join("\n", _problems));
                 }
-                RestoreRestPose();
+                if (ReferencePose == null) RestoreReferencePose();
                 Rebuild();
             }
             chain.Owner = null;
@@ -207,7 +215,7 @@ namespace OpenIK
             if (index < 0) return;
             chains.RemoveAt(index);
             if (!IsInitialized) return;
-            RestoreRestPose();
+            if (ReferencePose == null) RestoreReferencePose();
             if (enabled && gameObject.activeInHierarchy) Rebuild();
             else ResetInitialization();
         }
@@ -227,7 +235,7 @@ namespace OpenIK
         }
 
         // The listed chains in list order, without empty items or repeats.
-        private void CollectChains(List<MultiFABRIKChain> result, List<string> problems)
+        internal void CollectChains(List<MultiFABRIKChain> result, List<string> problems)
         {
             result.Clear();
             for (int i = 0; i < chains.Count; i++)
@@ -264,6 +272,21 @@ namespace OpenIK
             return chains[index];
         }
 
+        private protected override bool IsConfigured
+        {
+            get
+            {
+                foreach (ChainEntry entry in chains)
+                {
+                    if (entry.chain != null && entry.chain.Target != null)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+
         protected override bool ValidateSetup()
         {
             var tree = new MultiFABRIKTree();
@@ -296,7 +319,7 @@ namespace OpenIK
             _incomingOffset = new Vector3[count];
             int mostChildren = 1;
             for (int i = 0; i < count; i++) mostChildren = Mathf.Max(mostChildren, chain.GetChildCount(i));
-            _fitRest = new Vector3[mostChildren];
+            _fitReference = new Vector3[mostChildren];
             _fitGoals = new Vector3[mostChildren];
             _fitWeights = new float[mostChildren];
             ValidatePointBindings();
@@ -494,14 +517,14 @@ namespace OpenIK
                 int childOwner = _tree.Owners[child];
                 bool continuation = owner >= 0 && childOwner == owner;
                 float weight = _held[child] ? 0f : continuation ? 1f : _goals[childOwner].Pull;
-                _fitRest[k] = Joints[child].Segment.GetCurrentLocalOffset();
+                _fitReference[k] = Joints[child].Segment.GetCurrentLocalOffset();
                 _fitGoals[k] = Joints[child].SolverPosition;
                 _fitWeights[k] = weight;
                 if (!continuation) branchPull += weight;
                 if (continuation && weight > 0f)
                 {
                     if (fitPosition) ownPosition = RepositionParent(index, child);
-                    ownRotation = Aim(ownRotation, _fitRest[k], Joints[child].SolverPosition - ownPosition);
+                    ownRotation = Aim(ownRotation, _fitReference[k], Joints[child].SolverPosition - ownPosition);
                 }
             }
             if (index == 0)
@@ -523,18 +546,18 @@ namespace OpenIK
                 if (_fitWeights[0] > 0f)
                 {
                     if (fitPosition) fitPos = RepositionParent(index, child);
-                    fitRot = Aim(rotation, _fitRest[0], Joints[child].SolverPosition - fitPos);
+                    fitRot = Aim(rotation, _fitReference[0], Joints[child].SolverPosition - fitPos);
                 }
             }
             else if (fitPosition)
             {
-                RigidFit.FitPose(_fitRest, _fitGoals, _fitWeights, count, ownPosition, ownRotation,
+                RigidFit.FitPose(_fitReference, _fitGoals, _fitWeights, count, ownPosition, ownRotation,
                     out fitPos, out fitRot);
             }
             else
             {
                 for (int k = 0; k < count; k++) _fitGoals[k] -= position;
-                fitRot = RigidFit.FitRotation(_fitRest, _fitGoals, _fitWeights, count, ownRotation);
+                fitRot = RigidFit.FitRotation(_fitReference, _fitGoals, _fitWeights, count, ownRotation);
             }
             
             
@@ -542,9 +565,10 @@ namespace OpenIK
             rotation = Quaternion.Slerp(ownRotation, fitRot, rotationShare);
         }
 
-        // Fits a point junction. Its rotation is the point frame, so its children turn independently,
-        // each within its own limits. Each child proposes a position for this joint from its rest offset, so all proposals describe
-        // the same point, even when a child is offset from the joint. Only the position is fitted.
+        // Fits a point junction. Its rotation is the point frame, so its children turn independently, each
+        // within its own limits. Each child proposes a position for this joint from its reference offset, so
+        // all proposals describe the same point, even when a child is offset from the joint. Only the
+        // position is fitted.
         private void FitPointJoint(int index, bool fitPosition, ref Vector3 position, ref Quaternion rotation)
         {
             rotation = PointFrame(index);
@@ -559,7 +583,7 @@ namespace OpenIK
                 int childOwner = _tree.Owners[child];
                 bool continuation = owner >= 0 && childOwner == owner;
                 float weight = _held[child] ? 0f : continuation ? 1f : _goals[childOwner].Pull;
-                Vector3 proposal = Joints[child].SolverPosition - rotation * Joints[child].RestLocalOffset;
+                Vector3 proposal = Joints[child].SolverPosition - rotation * Joints[child].ReferenceLocalOffset;
                 sum += weight * proposal;
                 total += weight;
                 if (!continuation) branchPull += weight;
@@ -573,7 +597,7 @@ namespace OpenIK
 
         private Quaternion PointFrame(int index) => Chain.GetParentSolverRotation(index)
             * (!_held[index] && Joints[index].Angular is FixedAngularConstraint
-                ? Joints[index].RestLocalRotation : _incomingLocal[index]);
+                ? Joints[index].ReferenceLocalRotation : _incomingLocal[index]);
 
         // The root-to-tip pass. Pins the root, then puts each joint at its segment length from its
         // parent and turns it toward its children's forward pass positions within its limits. Held
@@ -795,9 +819,9 @@ namespace OpenIK
                 return Vector3.zero;
             Vector3 direction = toTarget / targetDistance;
             Vector3 secondary = new(direction.y, direction.z, direction.x);
-            int lastBone = Joints[data.TipIndex].ParentIndex;
-            if (Joints[lastBone].Angular is HingeAngularConstraint hinge)
-                secondary = Joints[lastBone].SolverRotation * hinge.HingeAxis;
+            int tipParent = Joints[data.TipIndex].ParentIndex;
+            if (Joints[tipParent].Angular is HingeAngularConstraint hinge)
+                secondary = Joints[tipParent].SolverRotation * hinge.HingeAxis;
             Vector3 offset = Vector3.Cross(direction, secondary);
             if (offset.sqrMagnitude < 1e-10f)
                 offset = Vector3.Cross(direction, Mathf.Abs(direction.x) < 0.9f ? Vector3.right : Vector3.up);
@@ -829,18 +853,19 @@ namespace OpenIK
             return largest;
         }
 
-        private void RestoreRestPose()
+        private void RestoreReferencePose()
         {
-            // Topology edits write transforms directly, outside Solve. Restore removed joints too,
-            // so removing and later adding a branch cannot capture its solved pose as the new rest pose.
+            // Runs just before the rebuild for an added or removed chain, which records the current pose as
+            // the new reference pose. A removed branch is reset too, so adding it again later does not record
+            // its solved pose.
             for (int i = 0; i < Joints.Length; i++)
             {
                 SolverJoint joint = Joints[i];
                 if (joint.Transform == null) continue;
                 Transform parent = Chain.GetSetupParentTransform(i);
                 Quaternion parentRotation = parent != null ? parent.rotation : Quaternion.identity;
-                if (i > 0) joint.Transform.position = parent.position + parentRotation * joint.RestLocalOffset;
-                joint.Transform.rotation = parentRotation * joint.RestLocalRotation;
+                if (i > 0) joint.Transform.position = parent.position + parentRotation * joint.ReferenceLocalOffset;
+                joint.Transform.rotation = parentRotation * joint.ReferenceLocalRotation;
             }
         }
     }

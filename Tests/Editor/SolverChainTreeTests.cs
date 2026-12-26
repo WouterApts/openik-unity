@@ -68,8 +68,8 @@ namespace OpenIK.Editor.Tests
             Assert.That(chain.GetSetupParentTransform(0), Is.SameAs(rig.Root.transform));
             Assert.That(shoulder.IKParentTransform, Is.SameAs(chest));
 
-            AssertVector(chain.Joints[6].RestLocalOffset, TreeOffsets[6], "R Shoulder rest offset");
-            Assert.That(Quaternion.Angle(chain.Joints[6].RestLocalRotation, Quaternion.Euler(0f, 0f, -30f)), Is.LessThan(1e-3f));
+            AssertVector(chain.Joints[6].ReferenceLocalOffset, TreeOffsets[6], "R Shoulder reference offset");
+            Assert.That(Quaternion.Angle(chain.Joints[6].ReferenceLocalRotation, Quaternion.Euler(0f, 0f, -30f)), Is.LessThan(1e-3f));
             Assert.That(chain.Joints[6].Segment.MaxReach, Is.EqualTo(TreeOffsets[6].magnitude).Within(Epsilon));
         }
 

@@ -30,8 +30,8 @@ namespace OpenIK.Editor.Tests
 
                 AssertVector3(new Vector3(0f, 0f, 0f), segment.FixedOffsetLocal);
                 AssertVector3(Vector3.up, segment.SlideAxisParentLocal);
-                Assert.That(segment.RestSlideOffset, Is.EqualTo(1f).Within(Epsilon));
-                Assert.That(segment.RestSlide, Is.EqualTo(0f).Within(Epsilon));
+                Assert.That(segment.ReferenceSlideOffset, Is.EqualTo(1f).Within(Epsilon));
+                Assert.That(segment.ReferenceSlide, Is.EqualTo(0f).Within(Epsilon));
                 Assert.That(segment.MaxReach, Is.EqualTo(3f).Within(Epsilon));
             }
             finally
@@ -116,8 +116,8 @@ namespace OpenIK.Editor.Tests
 
             AssertVector3(fabrikSegment.FixedOffsetLocal, jacobianSegment.FixedOffsetLocal);
             AssertVector3(fabrikSegment.SlideAxisParentLocal, jacobianSegment.SlideAxisParentLocal);
-            Assert.That(jacobianSegment.RestSlideOffset, Is.EqualTo(fabrikSegment.RestSlideOffset).Within(Epsilon));
-            Assert.That(jacobianSegment.RestSlide, Is.EqualTo(fabrikSegment.RestSlide).Within(Epsilon));
+            Assert.That(jacobianSegment.ReferenceSlideOffset, Is.EqualTo(fabrikSegment.ReferenceSlideOffset).Within(Epsilon));
+            Assert.That(jacobianSegment.ReferenceSlide, Is.EqualTo(fabrikSegment.ReferenceSlide).Within(Epsilon));
             Assert.That(jacobianSegment.MaxReach, Is.EqualTo(fabrikSegment.MaxReach).Within(Epsilon));
         }
 
@@ -243,10 +243,15 @@ namespace OpenIK.Editor.Tests
         {
             using var chain = CreateUnconstrainedChain(assignTarget: false);
 
-            LogAssert.Expect(LogType.Error, "[OpenIK] FABRIK Solver disabled: target is not assigned.");
+            // Until the first Step, a script can still assign the target.
             InvokePrivate(chain.FabrikSolver, "Awake");
-            LogAssert.Expect(LogType.Error, "[OpenIK] Jacobian Solver disabled: target is not assigned.");
             InvokePrivate(chain.JacobianSolver, "Awake");
+            LogAssert.NoUnexpectedReceived();
+
+            LogAssert.Expect(LogType.Error, "[OpenIK] FABRIK Solver disabled: target is not assigned.");
+            chain.FabrikSolver.Step(0f);
+            LogAssert.Expect(LogType.Error, "[OpenIK] Jacobian Solver disabled: target is not assigned.");
+            chain.JacobianSolver.Step(0f);
 
             Assert.That(chain.FabrikSolver.enabled, Is.False);
             Assert.That(chain.JacobianSolver.enabled, Is.False);
@@ -316,7 +321,7 @@ namespace OpenIK.Editor.Tests
         }
 
         [Test]
-        public void RestPoseOffset_KeepsRestPositionAnchoredToIKParent()
+        public void ReferencePoseOffset_KeepsRestPositionAnchoredToIKParent()
         {
             using var chain = CreateSliderChain(jointIsEnabled: true);
             Transform parent = chain.ChainJoints[0];
@@ -326,28 +331,28 @@ namespace OpenIK.Editor.Tests
             parent.parent.localScale = Vector3.one * 2f;
             parent.rotation = Quaternion.Euler(15f, 35f, 20f);
             child.rotation = Quaternion.Euler(40f, 10f, 60f);
-            Vector3 restPosition = child.position;
+            Vector3 referencePosition = child.position;
 
             var solverChain = new SolverChain();
             solverChain.Initialize(chain.ChainJoints);
             Assert.That(chain.SliderJoint.IKParentTransform, Is.SameAs(parent));
 
-            // Sliding the joint must not move its rest position.
+            // Sliding the joint must not move its reference position.
             child.position += child.rotation * Vector3.up * 0.75f;
-            AssertVector3(restPosition, PlayModeBasePosition(chain.SliderJoint));
+            AssertVector3(referencePosition, PlayModeBasePosition(chain.SliderJoint));
 
-            // Moving the IK parent carries the rest position with it.
+            // Moving the IK parent carries the reference position with it.
             Quaternion delta = Quaternion.Euler(20f, -50f, 30f);
             Vector3 previousParentPosition = parent.position;
             parent.position += new Vector3(3f, -2f, 5f);
             parent.rotation = delta * parent.rotation;
-            AssertVector3(parent.position + delta * (restPosition - previousParentPosition), PlayModeBasePosition(chain.SliderJoint));
+            AssertVector3(parent.position + delta * (referencePosition - previousParentPosition), PlayModeBasePosition(chain.SliderJoint));
         }
 
         /// What GetConstraintBasePosition returns in Play mode. EditMode tests always take its edit-time branch.
         private static Vector3 PlayModeBasePosition(ConstrainedJoint joint)
         {
-            return joint.IKParentTransform.position + joint.IKParentTransform.rotation * joint.RestPoseOffset;
+            return joint.IKParentTransform.position + joint.IKParentTransform.rotation * joint.ReferencePoseOffset;
         }
 
         private static SliderChainFixture CreateSliderChain(bool jointIsEnabled)

@@ -1,65 +1,85 @@
 using UnityEditor;
-using UnityEngine;
+using UnityEditor.UIElements;
+using UnityEngine.UIElements;
 
 namespace OpenIK.Editor
 {
     /// <summary>
     /// Shared Inspector for joint components: the joint's own settings, a Motion section showing
     /// only the speed limits its type supports, and the Gizmos section. Also used for custom
-    /// <see cref="ConstrainedJoint"/> types.
+    /// ConstrainedJoint types.
     /// </summary>
     [CustomEditor(typeof(ConstrainedJoint), true)]
     public class ConstrainedJointEditor : UnityEditor.Editor
     {
-        private bool _showGizmos;
-        private SerializedProperty _gizmoMode;
-        private SerializedProperty _rangeSize;
+        private const string MaxAngularSpeedLabel = "Max Angular Speed (°/s)";
+        private const string MaxAngularSpeedTooltip = "Maximum rotation speed relative to the IK parent, in degrees per second. "
+            + "Zero holds the joint still, but its parent can still carry it.";
+        private const string MaxLinearSpeedLabel = "Max Linear Speed (m/s)";
+        private const string MaxLinearSpeedTooltip = "Maximum travel speed along the slide axis, in meters per second. "
+            + "Zero holds the slide still, but its parent can still carry it.";
 
-        private static readonly GUIContent MaxAngularSpeedLabel = new(
-            "Max Angular Speed (°/s)",
-            "Maximum rotation speed relative to the IK parent, in degrees per second. Zero holds the joint still; its parent can still carry it.");
+        private PropertyField _limitSpeed;
+        private HelpBox _ignoredLimit;
+        private HelpBox _unsupported;
+        private PropertyField _maxAngularSpeed;
+        private PropertyField _maxLinearSpeed;
+        private HelpBox _jointDisabled;
 
-        private static readonly GUIContent MaxLinearSpeedLabel = new(
-            "Max Linear Speed (m/s)",
-            "Maximum travel speed along the slide axis, in metres per second. Zero holds the slide still; its parent can still carry it.");
-
-        private void OnEnable()
+        public override VisualElement CreateInspectorGUI()
         {
-            _gizmoMode = serializedObject.FindProperty("gizmoMode");
-            _rangeSize = serializedObject.FindProperty("rangeSize");
-        }
+            VisualElement root = OpenIKEditorUI.CreateRoot();
 
-        public override void OnInspectorGUI()
-        {
-            serializedObject.Update();
-
-            SerializedProperty prop = serializedObject.GetIterator();
-            prop.NextVisible(true); // skip script reference
-            while (prop.NextVisible(false))
+            SerializedProperty property = serializedObject.GetIterator();
+            // The first visible property is the script reference.
+            property.NextVisible(true);
+            while (property.NextVisible(false))
             {
-                if (IsDrawnSeparately(prop.name))
-                    continue;
-                EditorGUILayout.PropertyField(prop, true);
+                if (!IsShownSeparately(property.name))
+                {
+                    root.Add(new PropertyField(property.Copy()));
+                }
             }
 
-            EditorGUILayout.Space();
-            DrawMotionSection();
+            root.Add(OpenIKEditorUI.Header("Motion"));
+            _limitSpeed = new PropertyField(serializedObject.FindProperty(nameof(ConstrainedJoint.limitSpeed)));
+            root.Add(_limitSpeed);
+            // Keeps the toggle reachable so an unsupported setting can be switched off.
+            _ignoredLimit = new HelpBox("This joint type does not support speed limits, so Limit Speed has no effect. " +
+                "Its runtime constraints must implement IAngularMotionProvider or ISegmentMotionProvider.", HelpBoxMessageType.Warning);
+            root.Add(_ignoredLimit);
+            _unsupported = new HelpBox("This joint type does not support speed limits.", HelpBoxMessageType.None);
+            root.Add(_unsupported);
+            _maxAngularSpeed = new PropertyField(serializedObject.FindProperty(nameof(ConstrainedJoint.maxAngularSpeed)), MaxAngularSpeedLabel);
+            OpenIKEditorUI.SetTooltip(_maxAngularSpeed, MaxAngularSpeedTooltip);
+            root.Add(_maxAngularSpeed);
+            _maxLinearSpeed = new PropertyField(serializedObject.FindProperty(nameof(ConstrainedJoint.maxLinearSpeed)), MaxLinearSpeedLabel);
+            OpenIKEditorUI.SetTooltip(_maxLinearSpeed, MaxLinearSpeedTooltip);
+            root.Add(_maxLinearSpeed);
+            _jointDisabled = new HelpBox("Joint Is Enabled is off, so this joint's constraints and speed limit are not used.",
+                HelpBoxMessageType.Info);
+            root.Add(_jointDisabled);
 
-            EditorGUILayout.Space();
-            _showGizmos = EditorGUILayout.Foldout(_showGizmos, "Gizmos", true, EditorStyles.foldoutHeader);
-            if (_showGizmos)
+            var gizmos = new Foldout();
+            gizmos.text = "Gizmos";
+            gizmos.value = false;
+            gizmos.AddToClassList(OpenIKEditorUI.BoldFoldoutClass);
+            gizmos.AddToClassList(OpenIKEditorUI.SpaceClass);
+            gizmos.Add(new PropertyField(serializedObject.FindProperty("gizmoMode")));
+            bool hasRange = target as HingeIKJoint != null || target as BallSocketIKJoint != null;
+            if (hasRange)
             {
-                EditorGUI.indentLevel++;
-                EditorGUILayout.PropertyField(_gizmoMode);
-                if (target is HingeIKJoint || target is BallSocketIKJoint)
-                    EditorGUILayout.PropertyField(_rangeSize, new GUIContent("Size", _rangeSize.tooltip));
-                EditorGUI.indentLevel--;
+                gizmos.Add(new PropertyField(serializedObject.FindProperty("rangeSize"), "Size"));
             }
+            root.Add(gizmos);
 
-            serializedObject.ApplyModifiedProperties();
+            OpenIKEditorUI.Track(root, serializedObject, RefreshMotion);
+            OpenIKEditorUI.RefreshEvery(root, RefreshMotion);
+            RefreshMotion();
+            return root;
         }
 
-        private static bool IsDrawnSeparately(string propertyName)
+        private static bool IsShownSeparately(string propertyName)
         {
             return propertyName == "gizmoMode" ||
                    propertyName == "rangeSize" ||
@@ -68,48 +88,26 @@ namespace OpenIK.Editor
                    propertyName == nameof(ConstrainedJoint.maxLinearSpeed);
         }
 
-        private void DrawMotionSection()
+        // Shows only the speed limits the joint type supports.
+        private void RefreshMotion()
         {
-            EditorGUILayout.LabelField("Motion", EditorStyles.boldLabel);
-
             var joint = (ConstrainedJoint)target;
             JointMotionSupport support = joint.MotionSupport;
             SerializedProperty limitSpeed = serializedObject.FindProperty(nameof(ConstrainedJoint.limitSpeed));
+            bool limitOn = limitSpeed.boolValue || limitSpeed.hasMultipleDifferentValues;
+            bool supported = support != JointMotionSupport.None;
+            bool angular = (support & JointMotionSupport.Angular) != 0;
+            bool linear = (support & JointMotionSupport.Linear) != 0;
+            bool jointEnabled = serializedObject.FindProperty(nameof(ConstrainedJoint.jointIsEnabled)).boolValue;
 
-            if (support == JointMotionSupport.None)
-            {
-                // Keep the toggle reachable so an unsupported setting can be switched off.
-                if (limitSpeed.boolValue || limitSpeed.hasMultipleDifferentValues)
-                {
-                    EditorGUILayout.PropertyField(limitSpeed);
-                    EditorGUILayout.HelpBox(
-                        "This joint type does not support speed limits, so Limit Speed has no effect. " +
-                        "Its runtime constraints must implement IAngularMotionProvider or ISegmentMotionProvider.",
-                        MessageType.Warning);
-                }
-                else
-                {
-                    EditorGUILayout.HelpBox("This joint type does not support speed limits.", MessageType.None);
-                }
-
-                return;
-            }
-
-            EditorGUILayout.PropertyField(limitSpeed);
-            using (new EditorGUI.DisabledScope(!limitSpeed.boolValue && !limitSpeed.hasMultipleDifferentValues))
-            {
-                if ((support & JointMotionSupport.Angular) != 0)
-                    EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(ConstrainedJoint.maxAngularSpeed)), MaxAngularSpeedLabel);
-                if ((support & JointMotionSupport.Linear) != 0)
-                    EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(ConstrainedJoint.maxLinearSpeed)), MaxLinearSpeedLabel);
-            }
-
-            if (limitSpeed.boolValue && !serializedObject.FindProperty(nameof(ConstrainedJoint.jointIsEnabled)).boolValue)
-            {
-                EditorGUILayout.HelpBox(
-                    "Joint Is Enabled is off, so this joint's constraints and speed limit are not used.",
-                    MessageType.Info);
-            }
+            OpenIKEditorUI.SetVisible(_limitSpeed, supported || limitOn);
+            OpenIKEditorUI.SetVisible(_ignoredLimit, !supported && limitOn);
+            OpenIKEditorUI.SetVisible(_unsupported, !supported && !limitOn);
+            OpenIKEditorUI.SetVisible(_maxAngularSpeed, supported && angular);
+            OpenIKEditorUI.SetVisible(_maxLinearSpeed, supported && linear);
+            _maxAngularSpeed.SetEnabled(limitOn);
+            _maxLinearSpeed.SetEnabled(limitOn);
+            OpenIKEditorUI.SetVisible(_jointDisabled, supported && limitSpeed.boolValue && !jointEnabled);
         }
     }
 }
