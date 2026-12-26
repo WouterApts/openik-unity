@@ -77,6 +77,7 @@ To set up a character, follow the [Humanoid guide](Documentation~/humanoid-guide
 The Humanoid Walker sample shows Leg Grounder, Aim IK, and Two Bone solvers working together.
 
 https://github.com/user-attachments/assets/8f4f9130-7a52-4ef1-ae89-c072dc2a26ea
+
 <sub>Music by Scott Buckley, ["Neon"](https://www.scottbuckley.com.au/library/neon/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))</sub>
 
 Leg Grounder fits the feet of a walking or running character to slopes, stairs, and rough ground.
