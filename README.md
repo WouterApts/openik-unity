@@ -41,7 +41,6 @@ https://github.com/user-attachments/assets/124f04d5-e9f4-4067-ba43-f49f7a5b3c19
 
 - Unity 6 (6000.0) or newer.
 - Unity installs Mathematics 1.3.3 and the Physics module automatically.
-- Timeline Preview requires the Unity Timeline package.
 
 The core package works without the Universal Render Pipeline (URP) or the Input System package.
 The samples require URP and support both the Input Manager and the Input System package.
@@ -78,9 +77,6 @@ https://github.com/user-attachments/assets/8f4f9130-7a52-4ef1-ae89-c072dc2a26ea
 
 <sub>Music by Scott Buckley, ["Neon"](https://www.scottbuckley.com.au/library/neon/). The MP5 model by [TastyTony](Samples~/Shared%20Assets/Models/HK%20MP5SD/Source.txt) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))</sub>
 
-Leg Grounder fits the feet of a walking or running character to slopes, stairs, and rough ground.
-It tilts the feet, lifts the heels and toes, and raises or lowers the hips so the legs can reach.
-
 ## Samples
 
 The samples need a Unity 6 project with URP.
@@ -90,11 +86,11 @@ The samples need a Unity 6 project with URP.
 3. Import the samples that you want to try.
 4. Open a scene in `Assets/Samples/OpenIK/<version>/` and press Play.
 
-| Sample | Shows |
+| Sample |  |
 | --- | --- |
 | Sample Chains | Chains with joint limits, speed limits, poles, and branches |
 | Robotic Painter | A robot arm that paints with the Jacobian solver |
-| Spider Walker | A spider that walks over hills on four FABRIK legs |
+| Spider Walker | A walking spider robot with four FABRIK legs made up of hinge and ball-and-socket joints |
 | Humanoid Walker | A robot that walks, runs, and aims with Leg Grounder, Two Bone, and Aim IK |
 
 For the controls, see the [sample guide](Documentation~/samples.md).
