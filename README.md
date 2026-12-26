@@ -20,7 +20,7 @@ https://github.com/user-attachments/assets/124f04d5-e9f4-4067-ba43-f49f7a5b3c19
 - **CCD:** Solves for position using Cyclic Coordinate Descent.
 - **Jacobian:** Solves for both position and orientation using the damped least-squares Jacobian method.
 - **Two Bone:** Solves chains of three joints, such as arms and legs, in one analytic step.
-- **Multi FABRIK:** Solves chains that branch from a shared joint. Each branch can have its own target.
+- **Multi-FABRIK:** Solves chains that branch from a shared joint. Each branch can have its own target.
 - **Aim IK:** Points an object, such as a head or a weapon, at a target.
 
 ### Joints and Control
@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/124f04d5-e9f4-4067-ba43-f49f7a5b3c19
 
 ### Editor
 
-- **Inspectors and gizmos:** Build chains, set joint limits and tweak solver settings using intuitive inspectors and gizmos.
+- **Inspectors & Gizmos:** Build chains, set joint limits and tweak solver settings using intuitive inspectors and gizmos.
 - **Pose Tool:** Pose a rig in Edit mode with its own solvers and save the pose as an animation clip.
 - **Timeline Preview:** Preview supported IK solvers while scrubbing a Timeline in Edit mode.
 
@@ -76,7 +76,7 @@ The Humanoid Walker sample shows Leg Grounder, Aim IK, and Two Bone solvers work
 
 https://github.com/user-attachments/assets/8f4f9130-7a52-4ef1-ae89-c072dc2a26ea
 
-<sub>Music by Scott Buckley, ["Neon"](https://www.scottbuckley.com.au/library/neon/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))</sub>
+<sub>Music by Scott Buckley, ["Neon"](https://www.scottbuckley.com.au/library/neon/). The MP5 model by [TastyTony](Samples~/Shared%20Assets/Models/HK%20MP5SD/Source.txt) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))</sub>
 
 Leg Grounder fits the feet of a walking or running character to slopes, stairs, and rough ground.
 It tilts the feet, lifts the heels and toes, and raises or lowers the hips so the legs can reach.
@@ -98,8 +98,6 @@ The samples need a Unity 6 project with URP.
 | Humanoid Walker | A robot that walks, runs, and aims with Leg Grounder, Two Bone, and Aim IK |
 
 For the controls, see the [sample guide](Documentation~/samples.md).
-
-The [HK MP5SD model by TastyTony](Samples~/Shared%20Assets/Models/HK%20MP5SD/Source.txt) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Documentation
 
