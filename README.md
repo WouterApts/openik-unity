@@ -7,12 +7,10 @@
 </p>
 
 **OpenIK** is a free, open-source inverse kinematics package for Unity.
-Use its six solvers to move a robot arm, place a character's feet on uneven ground, or aim a weapon.
-You can set joint limits, pose a rig in the Editor, and save poses as animation clips.
+It includes FABRIK, CCD, Jacobian, and Two Bone solvers, with hinge, ball-and-socket, and slider limits.
+It also comes with Humanoid IK tools for foot placement, aiming, and posing.
 
 https://github.com/user-attachments/assets/124f04d5-e9f4-4067-ba43-f49f7a5b3c19
-
-[Install OpenIK](#install) · [Quick start](#quick-start) · [Humanoid IK and demo](#humanoid-ik) · [Documentation](#documentation)
 
 ## Features
 
@@ -25,7 +23,7 @@ https://github.com/user-attachments/assets/124f04d5-e9f4-4067-ba43-f49f7a5b3c19
 - **Multi FABRIK:** Solves chains that branch from a shared joint. Each branch can have its own target.
 - **Aim IK:** Points an object, such as a head or a weapon, at a target.
 
-### Joints and control
+### Joints and Control
 
 - **Joint constraints:** Hinge angle limits, ball-and-socket swing/twist limits, and slider travel limits.
 - **Joint speed limits:** Cap each joint's angular or linear speed.
@@ -33,11 +31,11 @@ https://github.com/user-attachments/assets/124f04d5-e9f4-4067-ba43-f49f7a5b3c19
 - **Reference pose:** Save a pose of your rig and set joint limits relative to it.
 - **Execution control:** Run a solver in `LateUpdate`, in `FixedUpdate`, or from a script, and choose when it applies the result.
 
-### Editor tools
+### Editor
 
-- **Inspectors and gizmos:** Set joint limits in the Inspector and see them in the Scene view.
+- **Inspectors and gizmos:** Build chains, set joint limits and tweak solver settings using intuitive inspectors and gizmos.
 - **Pose Tool:** Pose a rig in Edit mode with its own solvers and save the pose as an animation clip.
-- **Timeline Preview:** Preview supported IK solvers while scrubbing a Timeline in Edit mode. See [which solvers the preview skips](Documentation~/core-reference.md#timeline-preview).
+- **Timeline Preview:** Preview supported IK solvers while scrubbing a Timeline in Edit mode.
 
 ## Requirements
 
